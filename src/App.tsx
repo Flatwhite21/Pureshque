@@ -101,9 +101,9 @@ export default function App() {
   }, []);
 
   // Auth
-  const handleLogin = async (email: string, password: string): Promise<string | null> => {
+  const handleLogin = async (login: string, password: string): Promise<string | null> => {
     try {
-      await finishAuth(await api.login(email, password));
+      await finishAuth(await api.login(login, password));
       return null;
     } catch (e) {
       return e instanceof Error ? e.message : 'Ошибка входа';
@@ -117,15 +117,6 @@ export default function App() {
     } catch (e) {
       return e instanceof Error ? e.message : 'Ошибка регистрации';
     }
-  };
-
-  // Демо-вход (кнопки «Быстрый вход»): использует учётки из seed
-  const handleSwitchUser = async (userId: string) => {
-    const demo = userId === 'user-admin'
-      ? ['admin@pureshque.ru', 'admin12345']
-      : ['alexandra@pureshque.ru', 'demo12345'];
-    const err = await handleLogin(demo[0], demo[1]);
-    if (err) alert(err + '\n(Демо-пользователи создаются командой "python manage.py seed")');
   };
 
   const handleLogout = () => {
@@ -294,11 +285,6 @@ export default function App() {
   const handleDismissRecommendation = (id: string) =>
     setRecommendations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: true } : r)));
 
-  // «Сбросить демо-данные» в профиле теперь просто перечитывает данные с сервера
-  const handleResetData = async () => {
-    if (currentUser && currentProfile) await startSession(currentUser, currentProfile).catch(fail);
-  };
-
   const todayEntries = diaryEntries.filter((e) => e.date === todayStr());
 
   if (loading) {
@@ -313,16 +299,12 @@ export default function App() {
         setActiveTab={setActiveTab}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
-        onSwitchUser={handleSwitchUser}
-        allUsers={currentUser ? [currentUser] : []}
       />
 
       <main className="grow">
         {(!currentUser || activeTab === 'landing') && (
           <LandingPage
             onOpenAuth={() => setAuthModalOpen(true)}
-            onQuickDemoLogin={(id) => handleSwitchUser(id)}
-            onCalculateQuick={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -365,7 +347,6 @@ export default function App() {
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
                 onProductImage={handleProductImage}
-                onSelectForDiary={() => setActiveTab('diary')}
               />
             )}
 
@@ -408,13 +389,11 @@ export default function App() {
                 currentUser={currentUser}
                 profile={currentProfile}
                 onUpdateProfile={handleUpdateProfile}
-                onResetData={handleResetData}
               />
             )}
 
             {activeTab === 'admin' && currentUser.role === 'admin' && (
               <AdminPanel
-                currentUser={currentUser}
                 users={users}
                 products={products}
                 recipes={recipes}
@@ -438,7 +417,6 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onLogin={handleLogin}
         onRegister={handleRegister}
-        onQuickSelectUser={handleSwitchUser}
       />
 
       {resetToken && (

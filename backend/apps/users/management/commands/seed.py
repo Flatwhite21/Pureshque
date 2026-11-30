@@ -1,5 +1,4 @@
 import json
-from datetime import datetime
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils.dateparse import parse_datetime
@@ -9,7 +8,11 @@ from apps.products.models import Product
 from apps.recipes.models import Recipe, RecipeIngredient
 from apps.users.models import Profile, User
 
-PASSWORDS = {'admin': 'admin12345', 'user': 'demo12345'}
+# Тестовые учётные записи: id в seed.json -> (логин, email, пароль)
+ACCOUNTS = {
+    'user-1': ('user', 'user@pureshque.ru', 'user'),
+    'user-admin': ('admin', 'admin@pureshque.ru', 'admin'),
+}
 
 
 class Command(BaseCommand):
@@ -22,8 +25,9 @@ class Command(BaseCommand):
         data = json.load(open(settings.BASE_DIR / 'fixtures' / 'seed.json', encoding='utf-8'))
         users, products, recipes = {}, {}, {}
         for u in data['users']:
+            username, email, password = ACCOUNTS.get(u['id'], (u['email'], u['email'], None))  # без пароля = вход только через соцсеть
             user = User.objects.create_user(
-                username=u['email'], email=u['email'], password=PASSWORDS[u['role']], first_name=u['firstName'],
+                username=username, email=email, password=password, first_name=u['firstName'],
                 last_name=u['lastName'], role=u['role'], provider=u['provider'], email_verified=True)
             User.objects.filter(pk=user.pk).update(date_joined=parse_datetime(u['dateJoined']))
             users[u['id']] = user
@@ -61,4 +65,4 @@ class Command(BaseCommand):
                 fats=d['fats'], carbs=d['carbs'])
         for w in data['weights']:
             WeightEntry.objects.create(user=users[w['userId']], date=w['date'], weight_kg=w['weightKg'], note=w.get('note', ''))
-        self.stdout.write(self.style.SUCCESS('Готово. Вход: admin@pureshque.ru / admin12345, alexandra@pureshque.ru / demo12345'))
+        self.stdout.write(self.style.SUCCESS('Готово. Вход: user / user (пользователь), admin / admin (администратор)'))

@@ -2,7 +2,6 @@ import { api } from '../api';
 import { addDays, todayStr } from '../utils/date';
 import React, { useState } from 'react';
 import {
-  Calendar,
   CheckCircle2,
   Clock,
   Download,
@@ -10,7 +9,6 @@ import {
   FileText,
   Loader2,
   Printer,
-  Sparkles,
 } from 'lucide-react';
 import { DiaryEntry, Profile, Recipe, User, WeightEntry } from '../types';
 import { printAnalyticsReport, printDiaryRangeReport } from '../utils/export';

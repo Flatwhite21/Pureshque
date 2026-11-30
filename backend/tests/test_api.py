@@ -19,6 +19,13 @@ def test_login_wrong_password():
     assert r.status_code == 401
 
 
+def test_login_by_username():
+    from apps.users.models import User
+    User.objects.create_user(username='user', email='user@pureshque.ru', password='user')
+    r = APIClient().post('/api/auth/login/', {'email': 'user', 'password': 'user'}, format='json')
+    assert r.status_code == 200 and r.data['access']
+
+
 def test_requires_auth():
     assert APIClient().get('/api/products/').status_code == 401
 

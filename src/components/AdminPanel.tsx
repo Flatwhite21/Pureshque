@@ -1,29 +1,23 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle,
   Apple,
-  Ban,
   CheckCircle2,
   ChefHat,
   Cloud,
   Database,
   Globe,
-  HardDrive,
   Key,
   Mail,
   Plus,
   RefreshCw,
   Search,
   Server,
-  ShieldAlert,
   ShieldCheck,
-  Trash2,
   Users,
 } from 'lucide-react';
 import { Backup, Product, Recipe, User } from '../types';
 
 interface AdminPanelProps {
-  currentUser: User;
   users: User[];
   products: Product[];
   recipes: Recipe[];
@@ -37,7 +31,6 @@ interface AdminPanelProps {
 }
 
 export const AdminPanel: React.FC<AdminPanelProps> = ({
-  currentUser,
   users,
   products,
   recipes,

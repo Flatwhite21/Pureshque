@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Apple,
-  BookOpen,
   Calendar,
   ChefHat,
   Download,
@@ -22,8 +21,6 @@ interface HeaderProps {
   setActiveTab: (tab: string) => void;
   onOpenAuth: () => void;
   onLogout: () => void;
-  onSwitchUser: (userId: string) => void;
-  allUsers: User[];
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -32,8 +29,6 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   onOpenAuth,
   onLogout,
-  onSwitchUser,
-  allUsers,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -57,7 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => handleNav('dashboard')}>
+          <div className="flex items-center gap-3 cursor-pointer shrink-0" onClick={() => handleNav('dashboard')}>
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#4CAF50] to-[#2E7D32] flex items-center justify-center text-white shadow-sm ring-2 ring-[#A5D6A7]/40">
               <Flame className="w-6 h-6 fill-white/20" />
             </div>
@@ -65,15 +60,12 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-2xl font-bold tracking-tight text-[#1B5E20] font-sans">
                 Pureshque
               </span>
-              <span className="hidden sm:inline-block ml-2 text-xs font-medium px-2 py-0.5 rounded-full bg-[#E8F5E9] text-[#2E7D32] border border-[#C8E6C9]">
-                КБЖУ & Дневник
-              </span>
             </div>
           </div>
 
           {/* Desktop Navigation */}
           {currentUser && (
-            <nav className="hidden lg:flex items-center space-x-1">
+            <nav className="hidden xl:flex items-center gap-1 mx-4 min-w-0">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -81,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     key={item.id}
                     onClick={() => handleNav(item.id)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-all ${
                       isActive
                         ? 'bg-[#E8F5E9] text-[#1B5E20] font-semibold shadow-xs ring-1 ring-[#81C784]/30'
                         : 'text-[#4A5568] hover:text-[#1B5E20] hover:bg-[#F0F4EF]'
@@ -96,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
               {currentUser.role === 'admin' && (
                 <button
                   onClick={() => handleNav('admin')}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-all ${
                     activeTab === 'admin'
                       ? 'bg-[#FFF3E0] text-[#E65100] font-semibold shadow-xs ring-1 ring-[#FFB74D]'
                       : 'text-[#B45309] hover:bg-[#FFF8E1]'
@@ -110,12 +102,12 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* Right Action / User Profile */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {currentUser ? (
               <div className="relative">
                 <button
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                  className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-full border border-[#D5E1D4] bg-white hover:border-[#81C784] transition-all shadow-xs"
+                  className="flex items-center gap-2 p-1.5 sm:pl-1.5 sm:pr-3 rounded-full border border-[#D5E1D4] bg-white hover:border-[#81C784] transition-all shadow-xs"
                 >
                   {currentUser.avatarUrl ? (
                     <img
@@ -129,10 +121,10 @@ export const Header: React.FC<HeaderProps> = ({
                     </div>
                   )}
                   <div className="hidden sm:flex flex-col text-left">
-                    <span className="text-xs font-semibold text-[#2D3748] leading-tight">
+                    <span className="text-xs font-semibold text-[#2D3748] leading-tight whitespace-nowrap">
                       {currentUser.firstName}
                     </span>
-                    <span className="text-[10px] text-[#718096]">
+                    <span className="text-[10px] text-[#718096] whitespace-nowrap">
                       {currentUser.role === 'admin' ? 'Администратор' : 'Пользователь'}
                     </span>
                   </div>
@@ -165,27 +157,9 @@ export const Header: React.FC<HeaderProps> = ({
                         className="w-full text-left px-4 py-2 text-sm text-[#E65100] hover:bg-[#FFF8E1] flex items-center gap-2"
                       >
                         <ShieldCheck className="w-4 h-4 text-[#FB8C00]" />
-                        Панель администратора
+                        Админ-панель
                       </button>
                     )}
-
-                    <div className="border-t border-[#EDF2F7] my-1"></div>
-                    <div className="px-4 py-1.5 text-[11px] font-semibold text-[#A0AEC0] uppercase tracking-wider">
-                      Быстрое переключение роли:
-                    </div>
-
-                    {allUsers.map((u) => (
-                      <button
-                        key={u.id}
-                        onClick={() => onSwitchUser(u.id)}
-                        className={`w-full text-left px-4 py-1.5 text-xs flex items-center justify-between ${
-                          currentUser.id === u.id ? 'bg-[#E8F5E9] text-[#1B5E20] font-semibold' : 'text-[#4A5568] hover:bg-[#F7FAFC]'
-                        }`}
-                      >
-                        <span>{u.firstName} ({u.role === 'admin' ? 'Админ' : 'Юзер'})</span>
-                        {currentUser.id === u.id && <span className="text-[10px] text-[#2E7D32]">активен</span>}
-                      </button>
-                    ))}
 
                     <div className="border-t border-[#EDF2F7] my-1"></div>
                     <button
@@ -193,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="w-full text-left px-4 py-2 text-sm text-[#E53E3E] hover:bg-[#FFF5F5] flex items-center gap-2"
                     >
                       <LogOut className="w-4 h-4" />
-                      Выйти (режим Гостя)
+                      Выйти
                     </button>
                   </div>
                 )}
@@ -202,15 +176,9 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={onOpenAuth}
-                  className="px-4 py-2 rounded-lg bg-[#4CAF50] hover:bg-[#43A047] text-white text-sm font-semibold shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#4CAF50] hover:bg-[#43A047] text-white text-sm font-semibold whitespace-nowrap transition-colors"
                 >
-                  Войти / Регистрация
-                </button>
-                <button
-                  onClick={() => onSwitchUser('user-1')}
-                  className="hidden sm:inline-flex px-3 py-2 rounded-lg bg-[#E8F5E9] hover:bg-[#C8E6C9] text-[#1B5E20] text-xs font-medium border border-[#A5D6A7]"
-                >
-                  Демо-вход
+                  Войти
                 </button>
               </div>
             )}
@@ -218,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg text-[#4A5568] hover:bg-[#EDF2F7]"
+              className="xl:hidden p-2 rounded-lg text-[#4A5568] hover:bg-[#EDF2F7]"
               aria-label="Открыть меню"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -229,7 +197,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-[#E2E8F0] px-4 pt-2 pb-4 space-y-1 shadow-md">
+        <div className="xl:hidden bg-white border-b border-[#E2E8F0] px-4 pt-2 pb-4 space-y-1 shadow-md">
           {currentUser ? (
             <>
               {navItems.map((item) => {
@@ -261,9 +229,16 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#E65100] hover:bg-[#FFF8E1]"
                 >
                   <ShieldCheck className="w-5 h-5 text-[#FB8C00]" />
-                  Панель администратора
+                  Админ-панель
                 </button>
               )}
+              <button
+                onClick={() => { setMobileMenuOpen(false); onLogout(); }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#E53E3E] hover:bg-[#FFF5F5]"
+              >
+                <LogOut className="w-5 h-5" />
+                Выйти
+              </button>
             </>
           ) : (
             <div className="py-2">
@@ -271,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={onOpenAuth}
                 className="w-full py-2.5 rounded-lg bg-[#4CAF50] text-white text-sm font-semibold"
               >
-                Войти в Pureshque
+                Войти
               </button>
             </div>
           )}

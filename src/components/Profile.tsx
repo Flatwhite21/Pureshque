@@ -1,35 +1,26 @@
 import React, { useState } from 'react';
 import {
-  Activity,
   Calculator,
   CheckCircle2,
-  HelpCircle,
-  RotateCcw,
-  Scale,
   Sparkles,
-  Target,
-  User as UserIcon,
 } from 'lucide-react';
 import { ActivityLevel, Gender, Goal, Profile, User } from '../types';
 import {
   ACTIVITY_LABELS,
   ACTIVITY_MULTIPLIERS,
   calculateDailyNorms,
-  GOAL_LABELS,
 } from '../utils/calculations';
 
 interface ProfileProps {
   currentUser: User;
   profile: Profile;
   onUpdateProfile: (updated: Profile) => void;
-  onResetData: () => void;
 }
 
 export const ProfileView: React.FC<ProfileProps> = ({
   currentUser,
   profile,
   onUpdateProfile,
-  onResetData,
 }) => {
   const [gender, setGender] = useState<Gender>(profile.gender || 'female');
   const [age, setAge] = useState<number>(profile.age || 26);
@@ -96,18 +87,6 @@ export const ProfileView: React.FC<ProfileProps> = ({
             </p>
           </div>
         </div>
-
-        <button
-          onClick={() => {
-            if (confirm('Перечитать данные с сервера?')) {
-              onResetData();
-            }
-          }}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#718096] hover:bg-[#F1F5F9] border border-[#CBD5E1]"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Обновить данные
-        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

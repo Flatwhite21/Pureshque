@@ -3,14 +3,9 @@ import { ImageControls } from './ImageControls';
 import React, { useState } from 'react';
 import {
   Apple,
-  Filter,
-  Flame,
-  Info,
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
-  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,7 +17,6 @@ interface ProductsProps {
   onAddProduct: (product: Omit<Product, 'id' | 'createdAt'>) => void;
   onDeleteProduct: (id: string) => void;
   onProductImage: (id: string, file: File | null) => Promise<Product | null>;
-  onSelectForDiary?: (product: Product) => void;
 }
 
 const CATEGORIES: { key: ProductCategory | 'all'; label: string }[] = [
@@ -43,7 +37,6 @@ export const Products: React.FC<ProductsProps> = ({
   onAddProduct,
   onDeleteProduct,
   onProductImage,
-  onSelectForDiary,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory | 'all'>('all');

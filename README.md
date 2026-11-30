@@ -1,7 +1,5 @@
 # Pureshque — Веб-платформа для расчёта КБЖУ, ведения дневника питания и анализа рациона
 
-> **Учебный проект**
-
 Веб-сервис для расчёта КБЖУ блюд, ведения дневника питания, отслеживания веса и анализа рациона.
 
 ---
@@ -21,14 +19,13 @@
 
 ---
 
-## 2. Демо-аккаунты
+## 2. Тестовые аккаунты
 
-Создаются командой `seed` (см. ниже).
+Создаются командой `seed`. Вход по логину и паролю:
 
-| Роль | Email | Пароль |
-|---|---|---|
-| Пользователь | alexandra@pureshque.ru | demo12345 |
-| Администратор | admin@pureshque.ru | admin12345 |
+`user` / `user` — пользователь, `admin` / `admin` — администратор.
+
+testuser@mail.com
 
 ---
 
@@ -45,11 +42,11 @@
 Нужен запущенный Docker Desktop.
 
 ```bash
-cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+cp .env.example .env        # если файла .env ещё нет; Windows PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Backend сам создаст миграции, таблицы и демо-данные. Суперпользователь для админки Django:
+Backend сам применит миграции и заполнит базу тестовыми данными. Суперпользователь для админки Django:
 
 ```bash
 docker compose exec backend python manage.py createsuperuser
@@ -72,7 +69,6 @@ cd backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python manage.py makemigrations users products recipes diary exports
 python manage.py migrate
 python manage.py seed
 python manage.py runserver 8000
@@ -85,7 +81,6 @@ cd backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python manage.py makemigrations users products recipes diary exports
 python manage.py migrate
 python manage.py seed
 python manage.py runserver 8000
@@ -110,7 +105,7 @@ npm run dev
 
 #### Повторный запуск
 
-Миграции и `seed` повторять не нужно:
+Миграции и `seed` повторять не нужно (`seed` пропускается, если пользователи уже есть):
 
 ```bash
 cd backend && source venv/bin/activate && python manage.py runserver 8000   # окно 1
@@ -148,11 +143,10 @@ foreach ($p in 3000..3010 + 8000) { Get-NetTCPConnection -LocalPort $p -State Li
 ```bash
 rm -f backend/db.sqlite3
 rm -rf backend/media backend/backups
-find backend -type d -name migrations -path "*apps/*" -exec rm -rf {} + 2>/dev/null
 find backend -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null
 ```
 
-Затем повторите шаги backend из раздела 3 (`makemigrations`, `migrate`, `seed`, `runserver`).
+Затем повторите шаги backend из раздела 3 (`migrate`, `seed`, `runserver`).
 
 Для Docker: `docker compose down -v` и снова `docker compose up --build` (`-v` удаляет и базу в томе).
 
@@ -169,14 +163,27 @@ python -m pytest tests/
 
 ---
 
-## 6. Настройка интеграций (`.env`)
+## 6. Настройка (`.env`)
 
-Без этих настроек основное приложение работает полностью.
+Файл `.env` читает только Docker (шаблон — `.env.example`). Без Docker он не нужен. Интеграции необязательны: без них приложение работает полностью, а кнопки входа через соцсети просто не показываются.
 
 | Что | Как настроить |
 |---|---|
 | Email | По умолчанию письма (подтверждение, сброс пароля) **печатаются в консоль backend**. Для реальной отправки: `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` и `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` |
-| Вход через Яндекс / ВК | Зарегистрируйте приложение, впишите `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_REDIRECT_URI`. Без этого кнопки сообщают, что вход не настроен |
+| Вход через Яндекс / ВК | Зарегистрируйте приложение, впишите `*_CLIENT_ID`, `*_CLIENT_SECRET`, `*_REDIRECT_URI` |
 | Яндекс.Диск | `YANDEX_DISK_OAUTH_TOKEN`. Без токена копии остаются в `backend/backups/` |
 | Open Food Facts | Ключ не нужен, требуется интернет |
 
+---
+
+## 7. Частые проблемы
+
+| Симптом | Решение |
+|---|---|
+| «Ошибка сервера» / «Нет связи с сервером» | Backend не запущен, либо не выполнены `migrate` и `seed` |
+| `no such table` | Удалите `backend/db.sqlite3` и повторите `migrate`, `seed` |
+| Не входит под `user` / `admin` | Не выполнен `seed` (если в базе уже есть пользователи, он пропускается — сбросьте базу, раздел 4) |
+| Порт занят | Освободите порты командой из раздела 4 |
+| `npm install` ругается на peer dependencies | Используйте `npm install --legacy-peer-deps` |
+| Не открывается окно PDF | Разрешите всплывающие окна для сайта |
+| Ссылки подтверждения email / сброса пароля | Смотрите в окне backend: письма печатаются туда |

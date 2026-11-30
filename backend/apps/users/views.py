@@ -4,6 +4,7 @@ from django.conf import settings
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
+from django.db.models import Q
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import status
@@ -103,11 +104,11 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        email = (request.data.get('email') or '').strip()
+        login = (request.data.get('email') or request.data.get('login') or '').strip()
         password = request.data.get('password') or ''
-        user = User.objects.filter(email__iexact=email).first()
+        user = User.objects.filter(Q(email__iexact=login) | Q(username__iexact=login)).first()
         if not user or not user.check_password(password):
-            return err('Неверный email или пароль', status.HTTP_401_UNAUTHORIZED)
+            return err('Неверный логин или пароль', status.HTTP_401_UNAUTHORIZED)
         if not user.is_active:
             return err('Аккаунт заблокирован администратором', status.HTTP_403_FORBIDDEN)
         return Response(auth_payload(user))

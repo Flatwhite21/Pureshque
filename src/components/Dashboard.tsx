@@ -1,11 +1,9 @@
 import React from 'react';
 import {
-  AlertCircle,
   Apple,
   ArrowRight,
   Calendar,
   ChefHat,
-  CheckCircle2,
   ChevronRight,
   Flame,
   Info,
@@ -14,7 +12,6 @@ import {
   Scale,
   Sparkles,
   TrendingDown,
-  TrendingUp,
 } from 'lucide-react';
 import { DiaryEntry, Profile, Recommendation, User, WeightEntry } from '../types';
 
@@ -69,7 +66,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-in fade-in-50 duration-200">
-      {/* Top Welcome Title Banner (Exact match to Lab 5 wireframe) */}
+      {/* Приветствие */}
       <div className="bg-gradient-to-r from-[#E8F5E9] via-[#FAF0E6]/60 to-[#FFF8E1] rounded-2xl p-6 sm:p-8 border border-[#C8E6C9] shadow-xs relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -109,12 +106,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* Main KPI Grid matching Lab 5 mock:
-          - Калории (1240/1800)
-          - Ваша цель (Дневная норма: 1800, Прогресс 69%)
-          - БЖУ (Белки 82г, Жиры 41г, Углеводы 156г)
-          - Питание за сегодня (Завтрак 420, Обед 510, Ужин 310, Перекусы 0)
-      */}
+      {/* Основные показатели дня */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Card 1: Калории */}
         <div className="bg-[#FFF9C4]/40 hover:bg-[#FFF9C4]/60 transition-colors rounded-2xl p-6 border border-[#FFF176] shadow-xs flex flex-col justify-between">
@@ -275,7 +267,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* Main 3 Action Buttons (Exact Lab 5 mock layout) */}
+      {/* Быстрое добавление приёма пищи */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <button
           onClick={() => onOpenAddModal()}

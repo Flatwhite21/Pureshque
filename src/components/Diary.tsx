@@ -3,10 +3,8 @@ import React, { useState } from 'react';
 import {
   Apple,
   Calendar,
-  ChefHat,
   ChevronLeft,
   ChevronRight,
-  Download,
   Flame,
   Plus,
   Printer,

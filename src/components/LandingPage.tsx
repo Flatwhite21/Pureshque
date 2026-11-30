@@ -1,32 +1,19 @@
 import React, { useState } from 'react';
 import {
-  Apple,
-  ArrowRight,
-  BookOpen,
   Calendar,
   ChefHat,
-  CheckCircle2,
   Download,
-  Flame,
-  Heart,
   LineChart,
-  Lock,
-  Mail,
-  Scale,
   Shield,
   Sparkles,
-  Users,
 } from 'lucide-react';
 
 interface LandingPageProps {
   onOpenAuth: () => void;
-  onQuickDemoLogin: (userId: string) => void;
-  onCalculateQuick: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenAuth,
-  onQuickDemoLogin,
 }) => {
   // Quick instant calorie calculator widget on landing
   const [quickWeight, setQuickWeight] = useState(65);
@@ -63,15 +50,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={onOpenAuth}
             className="px-6 py-3.5 rounded-xl bg-[#4CAF50] hover:bg-[#43A047] text-white font-bold text-base shadow-sm hover:shadow-md transition-all transform active:scale-98"
           >
-            Зарегистрироваться бесплатно
-          </button>
-
-          <button
-            onClick={() => onQuickDemoLogin('user-1')}
-            className="px-6 py-3.5 rounded-xl bg-white text-[#1B5E20] font-bold text-base border border-[#A5D6A7] hover:bg-[#E8F5E9] shadow-xs transition-all flex items-center gap-2"
-          >
-            Войти как Александра (Демо)
-            <ArrowRight className="w-4 h-4 text-[#4CAF50]" />
+            Начать бесплатно
           </button>
         </div>
       </section>
@@ -144,10 +123,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <button
-              onClick={() => onQuickDemoLogin('user-1')}
-              className="px-5 py-2.5 rounded-xl bg-[#4CAF50] hover:bg-[#43A047] text-white font-bold text-xs shadow-xs"
+              onClick={onOpenAuth}
+              className="px-5 py-2.5 rounded-xl bg-[#4CAF50] hover:bg-[#43A047] text-white font-bold text-xs shadow-xs whitespace-nowrap"
             >
-              Перейти к полноценному дневнику
+              Вести дневник
             </button>
           </div>
         </div>
@@ -225,51 +204,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Target Audience (Lab 1 Section 2) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-[#FAF8F5] rounded-3xl p-8 border border-[#E0E7DE]">
-        <h2 className="text-2xl font-extrabold text-[#1B5E20] text-center mb-6">
-          Для кого создан Pureshque:
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
-            <strong className="block text-[#1B5E20] text-sm mb-1">Следящие за здоровьем</strong>
-            Контролируйте калории и БЖУ, плавно снижайте или удерживайте вес без голодания.
-          </div>
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
-            <strong className="block text-[#1B5E20] text-sm mb-1">Спортсмены и тренеры</strong>
-            Точно соблюдайте нормы белка (1.8-2.2 г/кг) для набора мышечной массы и рельефа.
-          </div>
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
-            <strong className="block text-[#1B5E20] text-sm mb-1">Диетологи и нутрициологи</strong>
-            Составляйте рационы клиентам и выгружайте подробные PDF-отчёты с аналитикой.
-          </div>
-          <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
-            <strong className="block text-[#1B5E20] text-sm mb-1">Домашние кулинары</strong>
-            Сохраняйте любимые рецепты, пересчитывайте порции и граммовки на лету.
-          </div>
-        </div>
-      </section>
-
       {/* Bottom CTA */}
       <section className="text-center space-y-4 max-w-xl mx-auto px-4">
-        <h3 className="text-2xl font-bold text-[#1A202C]">Готовы начать свой здоровый рацион?</h3>
-        <p className="text-xs text-[#718096]">
-          Попробуйте возможности сервиса в один клик без заполнения сложных форм.
-        </p>
-        <div className="flex justify-center gap-3">
-          <button
-            onClick={() => onQuickDemoLogin('user-1')}
-            className="px-6 py-3 rounded-xl bg-[#4CAF50] text-white font-bold text-sm shadow-md hover:bg-[#43A047]"
-          >
-            Войти как пользователь
-          </button>
-          <button
-            onClick={() => onQuickDemoLogin('user-admin')}
-            className="px-6 py-3 rounded-xl bg-[#FFF3E0] text-[#E65100] font-bold text-sm border border-[#FFB74D] hover:bg-[#FFE0B2]"
-          >
-            Войти как администратор
-          </button>
-        </div>
+        <h3 className="text-2xl font-bold text-[#1A202C]">Готовы начать?</h3>
+        <button
+          onClick={onOpenAuth}
+          className="px-6 py-3 rounded-xl bg-[#4CAF50] text-white font-bold text-sm shadow-md hover:bg-[#43A047]"
+        >
+          Создать аккаунт
+        </button>
       </section>
     </div>
   );

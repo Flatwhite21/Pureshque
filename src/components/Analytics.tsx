@@ -1,17 +1,9 @@
 import { todayStr } from '../utils/date';
 import React, { useState } from 'react';
 import {
-  Calendar,
-  ChevronDown,
   Download,
-  Flame,
-  LineChart,
-  PieChart,
   Plus,
-  Scale,
-  Sparkles,
   TrendingDown,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { DiaryEntry, Profile, User, WeightEntry } from '../types';

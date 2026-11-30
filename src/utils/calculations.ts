@@ -16,12 +16,6 @@ export const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
   very_high: 'Очень высокая (спортсмены, тяжелый физ. труд)',
 };
 
-export const GOAL_LABELS: Record<Goal, string> = {
-  lose: 'Снижение веса (дефицит ~20%)',
-  maintain: 'Поддержание текущего веса',
-  gain: 'Набор мышечной массы (профицит ~15%)',
-};
-
 /**
  * Calculates BMR using the Mifflin-St Jeor formula
  * Men: BMR = 10 * weight + 6.25 * height - 5 * age + 5

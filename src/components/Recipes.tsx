@@ -2,13 +2,9 @@ import { ImageControls } from './ImageControls';
 import React, { useState } from 'react';
 import {
   ChefHat,
-  Clock,
   Download,
-  Flame,
   Plus,
-  Scale,
   Search,
-  Sparkles,
   Trash2,
   Users,
   Utensils,
