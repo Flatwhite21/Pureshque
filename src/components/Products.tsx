@@ -1,3 +1,5 @@
+import { api } from '../api';
+import { ImageControls } from './ImageControls';
 import React, { useState } from 'react';
 import {
   Apple,
@@ -19,6 +21,7 @@ interface ProductsProps {
   products: Product[];
   onAddProduct: (product: Omit<Product, 'id' | 'createdAt'>) => void;
   onDeleteProduct: (id: string) => void;
+  onProductImage: (id: string, file: File | null) => Promise<Product | null>;
   onSelectForDiary?: (product: Product) => void;
 }
 
@@ -39,6 +42,7 @@ export const Products: React.FC<ProductsProps> = ({
   products,
   onAddProduct,
   onDeleteProduct,
+  onProductImage,
   onSelectForDiary,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,6 +63,27 @@ export const Products: React.FC<ProductsProps> = ({
   const [newProteins, setNewProteins] = useState<number>(5);
   const [newFats, setNewFats] = useState<number>(2);
   const [newCarbs, setNewCarbs] = useState<number>(15);
+
+  // Поиск во внешней базе (Open Food Facts)
+  const [extQuery, setExtQuery] = useState('');
+  const [extResults, setExtResults] = useState<Partial<Product>[]>([]);
+  const [extLoading, setExtLoading] = useState(false);
+  const [extError, setExtError] = useState('');
+
+  const handleExternalSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExtLoading(true);
+    setExtError('');
+    try {
+      const list = await api.searchExternal(extQuery.trim());
+      setExtResults(list);
+      if (list.length === 0) setExtError('Ничего не найдено');
+    } catch (err) {
+      setExtError(err instanceof Error ? err.message : 'Ошибка поиска');
+    } finally {
+      setExtLoading(false);
+    }
+  };
 
   const handleCreateProduct = (e: React.FormEvent) => {
     e.preventDefault();
@@ -378,8 +403,17 @@ export const Products: React.FC<ProductsProps> = ({
             </div>
 
             {/* Modal actions */}
+            {currentUser && (currentUser.role === 'admin' || (selectedProduct.ownerId === currentUser.id && !selectedProduct.isGlobal)) && (
+              <div className="mt-4">
+                <ImageControls
+                  hasImage={!!selectedProduct.image}
+                  onUpload={async (f) => { const u = await onProductImage(selectedProduct.id, f); if (u) setSelectedProduct(u); }}
+                  onRemove={async () => { const u = await onProductImage(selectedProduct.id, null); if (u) setSelectedProduct(u); }}
+                />
+              </div>
+            )}
             <div className="mt-5 flex gap-2">
-              {currentUser && selectedProduct.ownerId === currentUser.id && (
+              {currentUser && (currentUser.role === 'admin' || (selectedProduct.ownerId === currentUser.id && !selectedProduct.isGlobal)) && (
                 <button
                   onClick={() => {
                     onDeleteProduct(selectedProduct.id);
@@ -415,6 +449,37 @@ export const Products: React.FC<ProductsProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            <form onSubmit={handleExternalSearch} className="mt-4 p-3 rounded-xl bg-[#FAF8F5] border border-[#EAEFE8]">
+              <label className="block text-[11px] font-bold text-[#546E7A] uppercase mb-1">Найти во внешней базе (Open Food Facts)</label>
+              <div className="flex gap-2">
+                <input value={extQuery} onChange={(e) => setExtQuery(e.target.value)} placeholder="Например, гречка" className="flex-1 px-3 py-1.5 rounded-xl border border-[#CBD5E1] text-xs" />
+                <button type="submit" disabled={extLoading} className="px-3 py-1.5 rounded-xl bg-[#4CAF50] text-white text-xs font-bold">{extLoading ? '...' : 'Найти'}</button>
+              </div>
+              {extError && <p className="text-[11px] text-red-600 mt-1">{extError}</p>}
+              {extResults.length > 0 && (
+                <ul className="mt-2 max-h-36 overflow-y-auto text-xs divide-y divide-[#EDF2F7]">
+                  {extResults.map((r, i) => (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewName(r.name || '');
+                          setNewCalories(r.caloriesPer100g || 0);
+                          setNewProteins(r.proteinsPer100g || 0);
+                          setNewFats(r.fatsPer100g || 0);
+                          setNewCarbs(r.carbsPer100g || 0);
+                          setExtResults([]);
+                        }}
+                        className="w-full text-left py-1.5 hover:bg-[#F1F8E9]"
+                      >
+                        {r.name} — {r.caloriesPer100g} ккал, Б {r.proteinsPer100g} / Ж {r.fatsPer100g} / У {r.carbsPer100g}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </form>
 
             <form onSubmit={handleCreateProduct} className="mt-4 space-y-3.5">
               <div>

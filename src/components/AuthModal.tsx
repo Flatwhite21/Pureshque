@@ -1,3 +1,4 @@
+import { api } from '../api';
 import React, { useState } from 'react';
 import {
   CheckCircle2,
@@ -11,10 +12,9 @@ import { User } from '../types';
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLogin: (email: string) => void;
-  onRegister: (data: { email: string; firstName: string; lastName: string }) => void;
+  onLogin: (email: string, password: string) => Promise<string | null>;
+  onRegister: (data: { email: string; password: string; firstName: string; lastName: string }) => Promise<string | null>;
   onQuickSelectUser: (userId: string) => void;
-  users: User[];
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -23,7 +23,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onLogin,
   onRegister,
   onQuickSelectUser,
-  users,
 }) => {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [email, setEmail] = useState('');
@@ -34,41 +33,50 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMessage(null);
     if (mode === 'login') {
       if (!email.trim() || !password.trim()) {
         setMessage('Пожалуйста, введите email и пароль');
         return;
       }
-      onLogin(email.trim());
-      onClose();
+      const error = await onLogin(email.trim(), password);
+      if (error) setMessage(error);
+      else onClose();
     } else if (mode === 'register') {
       if (!email.trim() || !firstName.trim() || !password.trim()) {
         setMessage('Заполните все обязательные поля');
         return;
       }
-      onRegister({
+      const error = await onRegister({
         email: email.trim(),
+        password,
         firstName: firstName.trim(),
-        lastName: lastName.trim() || 'Пользователь',
+        lastName: lastName.trim(),
       });
-      setMessage('Письмо с подтверждением отправлено на ваш email!');
-      setTimeout(() => onClose(), 1200);
-    } else if (mode === 'forgot') {
-      setMessage(`Инструкция по восстановлению пароля отправлена на ${email}`);
-      setTimeout(() => {
-        setMessage(null);
-        setMode('login');
-      }, 2000);
+      if (error) setMessage(error);
+      else {
+        alert('Регистрация прошла успешно! Письмо для подтверждения email отправлено на ' + email.trim());
+        onClose();
+      }
+    } else {
+      try {
+        await api.forgot(email.trim());
+        setMessage(`Если такой email зарегистрирован, письмо со ссылкой отправлено на ${email.trim()}`);
+      } catch (err) {
+        setMessage(err instanceof Error ? err.message : 'Ошибка');
+      }
     }
   };
 
-  const handleOAuth = (provider: 'VK' | 'Yandex') => {
-    // Simulate OAuth callback
-    const targetUser = users.find((u) => u.provider === provider.toLowerCase()) || users[0];
-    onQuickSelectUser(targetUser.id);
-    onClose();
+  const handleOAuth = async (provider: 'VK' | 'Yandex') => {
+    try {
+      const { url } = await api.oauthUrl(provider.toLowerCase());
+      window.location.href = url;
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Ошибка');
+    }
   };
 
   return (

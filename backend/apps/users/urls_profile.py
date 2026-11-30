@@ -1,6 +1,7 @@
 from django.urls import path
-from .views import ProfileNormView
+from .views import NormView, ProfileView
 
 urlpatterns = [
-    path('norm/', ProfileNormView.as_view(), name='profile_norm'),
+    path('', ProfileView.as_view()),
+    path('norm/', NormView.as_view(), name='profile_norm'),
 ]

@@ -13,7 +13,7 @@ urlpatterns = [
     path('api/weight/', include('apps.diary.urls_weight')),
     path('api/analytics/', include('apps.analytics.urls')),
     path('api/export/', include('apps.exports.urls')),
+    path('api/admin/', include('apps.exports.urls_admin')),
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

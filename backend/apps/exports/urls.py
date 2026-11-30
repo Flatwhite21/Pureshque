@@ -1,6 +1,6 @@
 from django.urls import path
-from .views import ExportTaskStatusView
+from .views import RecipesXlsxView
 
 urlpatterns = [
-    path('status/', ExportTaskStatusView.as_view(), name='export_status'),
+    path('recipes/', RecipesXlsxView.as_view()),
 ]

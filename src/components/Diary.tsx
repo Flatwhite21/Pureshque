@@ -1,3 +1,4 @@
+import { addDays, todayStr } from '../utils/date';
 import React, { useState } from 'react';
 import {
   Apple,
@@ -40,7 +41,7 @@ export const Diary: React.FC<DiaryProps> = ({
   initialMealTypeModal,
   onCloseInitialMealModal,
 }) => {
-  const [selectedDate, setSelectedDate] = useState<string>('2026-10-13');
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr());
   const [addModalOpen, setAddModalOpen] = useState(!!initialMealTypeModal);
   const [activeMealType, setActiveMealType] = useState<MealType>(initialMealTypeModal || 'breakfast');
   const [addMode, setAddMode] = useState<'product' | 'recipe' | 'custom'>('product');
@@ -74,12 +75,24 @@ export const Diary: React.FC<DiaryProps> = ({
   const totalDayFats = Math.round(dayEntries.reduce((s, e) => s + e.fats, 0));
   const totalDayCarbs = Math.round(dayEntries.reduce((s, e) => s + e.carbs, 0));
 
+  // История питания: сводка по дням за неделю / месяц / всё время
+  const [historyRange, setHistoryRange] = useState<'week' | 'month' | 'all'>('week');
+  const historyFrom =
+    historyRange === 'week' ? addDays(todayStr(), -6) : historyRange === 'month' ? addDays(todayStr(), -29) : '0000-00-00';
+  const historyDays = Object.entries(
+    diaryEntries
+      .filter((e) => e.date >= historyFrom)
+      .reduce<Record<string, { c: number; p: number; f: number; u: number; n: number }>>((acc, e) => {
+        const d = (acc[e.date] ||= { c: 0, p: 0, f: 0, u: 0, n: 0 });
+        d.c += e.calories; d.p += e.proteins; d.f += e.fats; d.u += e.carbs; d.n += 1;
+        return acc;
+      }, {})
+  ).sort((a, b) => b[0].localeCompare(a[0]));
+
   const calorieProgress = Math.min(100, Math.round((totalDayCalories / profile.dailyCalorieNorm) * 100));
 
   const changeDate = (days: number) => {
-    const current = new Date(selectedDate);
-    current.setDate(current.getDate() + days);
-    setSelectedDate(current.toISOString().slice(0, 10));
+    setSelectedDate(addDays(selectedDate, days));
   };
 
   const handleOpenAdd = (meal: MealType) => {
@@ -174,7 +187,7 @@ export const Diary: React.FC<DiaryProps> = ({
           </button>
 
           <button
-            onClick={() => setSelectedDate('2026-10-13')}
+            onClick={() => setSelectedDate(todayStr())}
             className="px-3 py-1.5 rounded-xl bg-[#E8F5E9] hover:bg-[#C8E6C9] text-[#1B5E20] font-semibold text-xs border border-[#A5D6A7]"
           >
             Сегодня
@@ -377,6 +390,49 @@ export const Diary: React.FC<DiaryProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* History */}
+      <div className="bg-white rounded-2xl p-6 border border-[#E0E7DE] shadow-xs">
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+          <h2 className="font-bold text-[#1B5E20]">История питания</h2>
+          <div className="flex gap-1">
+            {([['week', 'Неделя'], ['month', 'Месяц'], ['all', 'Всё время']] as const).map(([k, label]) => (
+              <button
+                key={k}
+                onClick={() => setHistoryRange(k)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold ${historyRange === k ? 'bg-[#2E7D32] text-white' : 'text-[#546E7A] hover:bg-[#F1F8E9]'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {historyDays.length === 0 ? (
+          <p className="text-sm text-[#718096]">За этот период записей нет.</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-[#718096] uppercase">
+                <th className="py-1">Дата</th><th>Записей</th><th>Ккал</th><th>Б</th><th>Ж</th><th>У</th>
+              </tr>
+            </thead>
+            <tbody>
+              {historyDays.map(([date, t]) => (
+                <tr
+                  key={date}
+                  onClick={() => { setSelectedDate(date); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  className={`border-t border-[#EDF2F7] cursor-pointer hover:bg-[#F1F8E9] ${date === selectedDate ? 'bg-[#E8F5E9]' : ''}`}
+                >
+                  <td className="py-1.5 font-semibold">{new Date(date + 'T12:00:00').toLocaleDateString('ru-RU')}</td>
+                  <td>{t.n}</td>
+                  <td className={t.c > profile.dailyCalorieNorm * 1.1 ? 'text-red-600 font-semibold' : ''}>{Math.round(t.c)}</td>
+                  <td>{Math.round(t.p)}</td><td>{Math.round(t.f)}</td><td>{Math.round(t.u)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {/* Add Entry Modal */}

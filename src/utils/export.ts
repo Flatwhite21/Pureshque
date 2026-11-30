@@ -389,3 +389,53 @@ export function printAnalyticsReport(
   printWindow.document.write(html);
   printWindow.document.close();
 }
+
+/**
+ * Дневник питания за период (по дням) — открывает окно печати, оттуда «Сохранить как PDF»
+ */
+export function printDiaryRangeReport(
+  entries: DiaryEntry[],
+  from: string,
+  to: string,
+  profile: Profile,
+  userName: string
+): void {
+  const meals: Record<string, string> = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус' };
+  const inRange = entries.filter((e) => e.date >= from && e.date <= to);
+  const days = Array.from(new Set(inRange.map((e) => e.date))).sort();
+  const sum = (list: DiaryEntry[], k: 'calories' | 'proteins' | 'fats' | 'carbs') =>
+    list.reduce((s, e) => s + e[k], 0);
+
+  const w = window.open('', '_blank');
+  if (!w) {
+    alert('Пожалуйста, разрешите всплывающие окна для экспорта PDF');
+    return;
+  }
+  const dayBlocks = days
+    .map((d) => {
+      const list = inRange.filter((e) => e.date === d);
+      const rows = ['breakfast', 'lunch', 'dinner', 'snack']
+        .flatMap((m) => list.filter((e) => e.mealType === m))
+        .map(
+          (e) => `<tr><td>${meals[e.mealType]}</td><td>${e.productName}</td>
+            <td>${e.amountG ? e.amountG + ' г' : (e.servings ?? '') + ' порц.'}</td>
+            <td>${Math.round(e.calories)}</td><td>${e.proteins.toFixed(1)}</td><td>${e.fats.toFixed(1)}</td><td>${e.carbs.toFixed(1)}</td></tr>`
+        )
+        .join('');
+      return `<h3>${d} — итого ${Math.round(sum(list, 'calories'))} из ${profile.dailyCalorieNorm} ккал
+        (Б ${Math.round(sum(list, 'proteins'))} / Ж ${Math.round(sum(list, 'fats'))} / У ${Math.round(sum(list, 'carbs'))})</h3>
+        <table><tr><th>Приём</th><th>Продукт</th><th>Кол-во</th><th>Ккал</th><th>Б</th><th>Ж</th><th>У</th></tr>${rows}</table>`;
+    })
+    .join('');
+  const avg = days.length ? Math.round(sum(inRange, 'calories') / days.length) : 0;
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pureshque — дневник ${from} — ${to}</title>
+<style>body{font-family:Arial,sans-serif;padding:30px;color:#333}h1{color:#2E7D32;margin:0}h3{margin:22px 0 6px;color:#388E3C}
+table{width:100%;border-collapse:collapse;font-size:13px}th{background:#E8F5E9;text-align:left;padding:6px}td{padding:6px;border-bottom:1px solid #ddd}
+.sign{margin-top:50px;border-top:1px solid #999;width:260px;padding-top:4px;font-size:12px;color:#666}@page{margin:1.5cm}</style></head><body>
+<h1>🌿 Pureshque</h1><p><b>Дневник питания</b><br>Пользователь: ${userName}<br>Период: ${from} — ${to}<br>
+Дней с записями: ${days.length}${days.length ? `, в среднем ${avg} ккал/день` : ''}</p>
+${dayBlocks || '<p>За выбранный период записей нет.</p>'}
+<div class="sign">Подпись диетолога</div>
+<script>window.onload=()=>setTimeout(()=>window.print(),300)</script></body></html>`);
+  w.document.close();
+}

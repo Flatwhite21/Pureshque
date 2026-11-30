@@ -23,230 +23,206 @@ import {
   User,
   WeightEntry,
 } from './types';
-import { StorageService } from './utils/storage';
+import { ApiError, api, getToken, setToken } from './api';
+import { todayStr } from './utils/date';
 
 export default function App() {
-  // Global State
-  const [currentUserId, setCurrentUserId] = useState<string | null>(
-    StorageService.getCurrentUserId()
-  );
-  const [users, setUsers] = useState<User[]>(StorageService.getUsers());
-  const [profiles, setProfiles] = useState<Record<string, Profile>>(
-    StorageService.getProfiles()
-  );
-  const [products, setProducts] = useState<Product[]>(
-    StorageService.getProducts()
-  );
-  const [recipes, setRecipes] = useState<Recipe[]>(StorageService.getRecipes());
-  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>(
-    StorageService.getDiary()
-  );
-  const [weights, setWeights] = useState<WeightEntry[]>(
-    StorageService.getWeights()
-  );
-  const [recommendations, setRecommendations] = useState<Recommendation[]>(
-    StorageService.getRecommendations()
-  );
-  const [backups, setBackups] = useState<Backup[]>(StorageService.getBackups());
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [currentProfile, setCurrentProfile] = useState<Profile | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
+  const [weights, setWeights] = useState<WeightEntry[]>([]);
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
+  const [backups, setBackups] = useState<Backup[]>([]);
 
-  // UI Navigation & Modals
+  const [loading, setLoading] = useState<boolean>(!!getToken());
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [quickAddMealType, setQuickAddMealType] = useState<MealType | null>(
-    null
-  );
+  const [quickAddMealType, setQuickAddMealType] = useState<MealType | null>(null);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
 
-  // Derive Current User & Profile
-  const currentUser = currentUserId
-    ? users.find((u) => u.id === currentUserId) || null
-    : null;
-  const currentProfile = currentUserId
-    ? profiles[currentUserId] || {
-        userId: currentUserId,
-        gender: 'female',
-        age: 26,
-        heightCm: 168,
-        weightKg: 62.0,
-        activityLevel: 'medium',
-        goal: 'lose',
-        dailyCalorieNorm: 1800,
-        dailyProteinNorm: 110,
-        dailyFatNorm: 55,
-        dailyCarbNorm: 215,
-        timezone: 'Europe/Moscow',
-        updatedAt: new Date().toISOString(),
-      }
-    : null;
+  const fail = (e: unknown) => alert(e instanceof Error ? e.message : 'Что-то пошло не так');
 
-  // Persist storage on change
-  useEffect(() => {
-    StorageService.setCurrentUserId(currentUserId);
-  }, [currentUserId]);
-
-  useEffect(() => {
-    StorageService.setUsers(users);
-  }, [users]);
-
-  useEffect(() => {
-    StorageService.setProfiles(profiles);
-  }, [profiles]);
-
-  useEffect(() => {
-    StorageService.setProducts(products);
-  }, [products]);
-
-  useEffect(() => {
-    StorageService.setRecipes(recipes);
-  }, [recipes]);
-
-  useEffect(() => {
-    StorageService.setDiary(diaryEntries);
-  }, [diaryEntries]);
-
-  useEffect(() => {
-    StorageService.setWeights(weights);
-  }, [weights]);
-
-  useEffect(() => {
-    StorageService.setRecommendations(recommendations);
-  }, [recommendations]);
-
-  useEffect(() => {
-    StorageService.setBackups(backups);
-  }, [backups]);
-
-  // Auth Handlers
-  const handleSwitchUser = (userId: string) => {
-    setCurrentUserId(userId);
+  // Загрузка всех данных пользователя с сервера
+  const startSession = async (user: User, profile: Profile) => {
+    setCurrentUser(user);
+    setCurrentProfile(profile);
+    const [prods, recs, diary, ws, reco] = await Promise.all([
+      api.products(), api.recipes(), api.diary(), api.weights(), api.recommendations(todayStr()),
+    ]);
+    setProducts(prods);
+    setRecipes(recs);
+    setDiaryEntries(diary);
+    setWeights(ws);
+    setRecommendations(reco);
+    if (user.role === 'admin') {
+      setUsers(await api.adminUsers());
+      setBackups(await api.backups());
+    } else {
+      setUsers([user]);
+    }
     setActiveTab('dashboard');
+  };
+
+  const finishAuth = async (r: { access: string; user: User; profile: Profile }) => {
+    setToken(r.access);
+    await startSession(r.user, r.profile);
+  };
+
+  // При открытии: восстановить сессию, обработать ссылки из писем и возврат из OAuth
+  useEffect(() => {
+    (async () => {
+      const params = new URLSearchParams(window.location.search);
+      const oauth = window.location.pathname.match(/^\/auth\/(vk|yandex)\/callback/);
+      try {
+        if (params.get('confirm')) {
+          await api.confirmEmail(params.get('confirm')!);
+          alert('Email подтверждён. Спасибо!');
+        }
+        if (params.get('reset')) setResetToken(params.get('reset'));
+        if (oauth && params.get('code')) {
+          await finishAuth(await api.oauthLogin(oauth[1], params.get('code')!));
+        } else if (getToken()) {
+          const me = await api.me();
+          await startSession(me.user, me.profile);
+        }
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) setToken(null);
+        else if (oauth) fail(e);
+      } finally {
+        if (window.location.search || oauth) window.history.replaceState({}, '', '/');
+        setLoading(false);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auth
+  const handleLogin = async (email: string, password: string): Promise<string | null> => {
+    try {
+      await finishAuth(await api.login(email, password));
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Ошибка входа';
+    }
+  };
+
+  const handleRegister = async (data: { email: string; password: string; firstName: string; lastName: string }): Promise<string | null> => {
+    try {
+      await finishAuth(await api.register(data));
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : 'Ошибка регистрации';
+    }
+  };
+
+  // Демо-вход (кнопки «Быстрый вход»): использует учётки из seed
+  const handleSwitchUser = async (userId: string) => {
+    const demo = userId === 'user-admin'
+      ? ['admin@pureshque.ru', 'admin12345']
+      : ['alexandra@pureshque.ru', 'demo12345'];
+    const err = await handleLogin(demo[0], demo[1]);
+    if (err) alert(err + '\n(Демо-пользователи создаются командой "python manage.py seed")');
   };
 
   const handleLogout = () => {
-    setCurrentUserId(null);
+    setToken(null);
+    setCurrentUser(null);
+    setCurrentProfile(null);
+    setUsers([]); setProducts([]); setRecipes([]); setDiaryEntries([]); setWeights([]); setBackups([]);
     setActiveTab('landing');
   };
 
-  const handleLogin = (email: string) => {
-    const existing = users.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase()
-    );
-    if (existing) {
-      setCurrentUserId(existing.id);
-      setActiveTab('dashboard');
-    } else {
-      // Auto-create user for frictionless experience
-      const newUser: User = {
-        id: `user-${Date.now()}`,
-        email,
-        firstName: email.split('@')[0],
-        lastName: 'Пользователь',
-        role: 'user',
-        provider: 'email',
-        isActive: true,
-        emailVerified: true,
-        dateJoined: new Date().toISOString(),
-        lastLogin: new Date().toISOString(),
-      };
-      setUsers([...users, newUser]);
-      setCurrentUserId(newUser.id);
-      setActiveTab('dashboard');
-    }
-  };
-
-  const handleRegister = (data: {
-    email: string;
-    firstName: string;
-    lastName: string;
-  }) => {
-    const newUser: User = {
-      id: `user-${Date.now()}`,
-      email: data.email,
-      firstName: data.firstName,
-      lastName: data.lastName,
-      role: 'user',
-      provider: 'email',
-      isActive: true,
-      emailVerified: true,
-      dateJoined: new Date().toISOString(),
-      lastLogin: new Date().toISOString(),
-    };
-    setUsers([...users, newUser]);
-    setCurrentUserId(newUser.id);
-    setActiveTab('dashboard');
-  };
-
-  // Diary Handlers
-  const handleAddDiaryEntry = (
-    entry: Omit<DiaryEntry, 'id' | 'createdAt'>
-  ) => {
-    const newEntry: DiaryEntry = {
-      ...entry,
-      id: `diary-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setDiaryEntries([newEntry, ...diaryEntries]);
-
-    // Delight celebration on entry
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
-      confetti({
-        particleCount: 25,
-        spread: 60,
-        origin: { y: 0.8 },
-      });
-    } catch (e) {
-      // safe fallback
-    }
+      await api.resetPassword(resetToken!, newPassword);
+      alert('Пароль изменён. Теперь войдите с новым паролем.');
+      setResetToken(null);
+      setNewPassword('');
+      setAuthModalOpen(true);
+    } catch (err) { fail(err); }
   };
 
-  const handleDeleteDiaryEntry = (id: string) => {
-    setDiaryEntries(diaryEntries.filter((e) => e.id !== id));
-  };
-
-  // Products Handlers
-  const handleAddProduct = (product: Omit<Product, 'id' | 'createdAt'>) => {
-    const newProduct: Product = {
-      ...product,
-      id: `prod-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setProducts([newProduct, ...products]);
-  };
-
-  const handleDeleteProduct = (id: string) => {
-    setProducts(products.filter((p) => p.id !== id));
-  };
-
-  // Recipes Handlers
-  const handleAddRecipe = (
-    recipe: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>
-  ) => {
-    const newRecipe: Recipe = {
-      ...recipe,
-      id: `recipe-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    setRecipes([newRecipe, ...recipes]);
+  // Diary
+  const handleAddDiaryEntry = async (entry: Omit<DiaryEntry, 'id' | 'createdAt'>) => {
     try {
-      confetti({
-        particleCount: 40,
-        spread: 70,
-        origin: { y: 0.7 },
-      });
-    } catch (e) {
-      // safe fallback
-    }
+      const created = await api.addDiary(entry);
+      setDiaryEntries((prev) => [created, ...prev]);
+      setRecommendations(await api.recommendations(todayStr()));
+      try { confetti({ particleCount: 25, spread: 60, origin: { y: 0.8 } }); } catch { /* не критично */ }
+    } catch (e) { fail(e); }
   };
 
-  const handleDeleteRecipe = (id: string) => {
-    setRecipes(recipes.filter((r) => r.id !== id));
+  const handleDeleteDiaryEntry = async (id: string) => {
+    try {
+      await api.deleteDiary(id);
+      setDiaryEntries((prev) => prev.filter((e) => e.id !== id));
+    } catch (e) { fail(e); }
   };
 
-  const handleAddRecipeToDiary = (recipe: Recipe, servings: number) => {
+  // Products
+  const handleAddProduct = async (product: Omit<Product, 'id' | 'createdAt'>) => {
+    try {
+      const created = await api.addProduct(product);
+      setProducts((prev) => [created, ...prev]);
+    } catch (e) { fail(e); }
+  };
+
+  const handleDeleteProduct = async (id: string) => {
+    try {
+      await api.deleteProduct(id);
+      setProducts((prev) => prev.filter((p) => p.id !== id));
+    } catch (e) { fail(e); }
+  };
+
+  const handleProductImage = async (id: string, file: File | null): Promise<Product | null> => {
+    try {
+      const updated = file ? await api.uploadProductImage(id, file) : await api.removeProductImage(id);
+      setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
+      return updated;
+    } catch (e) { fail(e); return null; }
+  };
+
+  // Recipes
+  const handleAddRecipe = async (recipe: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>) => {
+    try {
+      const created = await api.addRecipe(recipe);
+      setRecipes((prev) => [created, ...prev]);
+      try { confetti({ particleCount: 40, spread: 70, origin: { y: 0.7 } }); } catch { /* не критично */ }
+    } catch (e) { fail(e); }
+  };
+
+  const handleUpdateRecipe = async (id: string, recipe: Partial<Recipe>) => {
+    try {
+      const updated = await api.updateRecipe(id, recipe);
+      setRecipes((prev) => prev.map((r) => (r.id === id ? updated : r)));
+    } catch (e) { fail(e); }
+  };
+
+  const handleDeleteRecipe = async (id: string) => {
+    try {
+      await api.deleteRecipe(id);
+      setRecipes((prev) => prev.filter((r) => r.id !== id));
+    } catch (e) { fail(e); }
+  };
+
+  const handleRecipeImage = async (id: string, file: File | null): Promise<Recipe | null> => {
+    try {
+      const updated = file ? await api.uploadRecipeImage(id, file) : await api.removeRecipeImage(id);
+      setRecipes((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      return updated;
+    } catch (e) { fail(e); return null; }
+  };
+
+  const handleAddRecipeToDiary = async (recipe: Recipe, servings: number) => {
     if (!currentUser) return;
-    handleAddDiaryEntry({
+    await handleAddDiaryEntry({
       userId: currentUser.id,
-      date: '2026-10-13',
+      date: todayStr(),
       mealType: 'lunch',
       recipeId: recipe.id,
       productName: recipe.title,
@@ -259,100 +235,78 @@ export default function App() {
     setActiveTab('diary');
   };
 
-  // Weight Handlers
-  const handleAddWeight = (weight: Omit<WeightEntry, 'id'>) => {
-    const newWeight: WeightEntry = {
-      ...weight,
-      id: `w-${Date.now()}`,
-    };
-    setWeights([...weights, newWeight]);
-
-    // Also update profile current weight
-    if (currentProfile) {
-      const updatedProfile = {
-        ...currentProfile,
-        weightKg: weight.weightKg,
-      };
-      setProfiles({
-        ...profiles,
-        [currentProfile.userId]: updatedProfile,
-      });
-    }
+  // Weight & profile
+  const handleAddWeight = async (weight: Omit<WeightEntry, 'id'>) => {
+    try {
+      const created = await api.addWeight(weight);
+      setWeights((prev) => [...prev, created]);
+      const me = await api.me();
+      setCurrentProfile(me.profile);
+      setRecommendations(await api.recommendations(todayStr()));
+    } catch (e) { fail(e); }
   };
 
-  const handleDeleteWeight = (id: string) => {
-    setWeights(weights.filter((w) => w.id !== id));
+  const handleDeleteWeight = async (id: string) => {
+    try {
+      await api.deleteWeight(id);
+      setWeights((prev) => prev.filter((w) => w.id !== id));
+    } catch (e) { fail(e); }
   };
 
-  // Profile Update
-  const handleUpdateProfile = (updated: Profile) => {
-    setProfiles({
-      ...profiles,
-      [updated.userId]: updated,
-    });
+  const handleUpdateProfile = async (updated: Profile) => {
+    try {
+      setCurrentProfile(await api.saveProfile(updated));
+    } catch (e) { fail(e); }
   };
 
-  // Admin Handlers
-  const handleToggleUserActive = (userId: string) => {
-    setUsers(
-      users.map((u) =>
-        u.id === userId ? { ...u, isActive: !u.isActive } : u
-      )
-    );
+  // Admin
+  const handleToggleUserActive = async (userId: string) => {
+    const u = users.find((x) => x.id === userId);
+    if (!u) return;
+    try {
+      const updated = await api.adminUpdateUser(userId, { isActive: !u.isActive });
+      setUsers((prev) => prev.map((x) => (x.id === userId ? updated : x)));
+    } catch (e) { fail(e); }
   };
 
-  const handleDeleteUser = (userId: string) => {
-    setUsers(users.filter((u) => u.id !== userId));
+  const handleDeleteUser = async (userId: string) => {
+    try {
+      await api.adminDeleteUser(userId);
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+    } catch (e) { fail(e); }
   };
 
-  const handleCreateBackup = () => {
-    const newBackup: Backup = {
-      id: `b-${Date.now()}`,
-      createdById: currentUser?.id || 'admin',
-      createdByName: currentUser?.firstName || 'Администратор',
-      filename: `pureshque_backup_${new Date().toISOString().slice(0, 10)}.sql.gz`,
-      sizeMb: 14.6,
-      status: 'synced_yandex_disk',
-      createdAt: new Date().toISOString(),
-    };
-    setBackups([newBackup, ...backups]);
+  const handleCreateBackup = async () => {
+    try {
+      const b = await api.createBackup();
+      setBackups((prev) => [b, ...prev]);
+    } catch (e) { fail(e); }
   };
 
-  const handleRestoreBackup = (_backupId: string) => {
-    // Simulated restore
+  const handleRestoreBackup = async (backupId: string) => {
+    try {
+      await api.restoreBackup(backupId);
+      alert('База восстановлена. Войдите заново.');
+      handleLogout();
+    } catch (e) { fail(e); }
   };
 
-  const handleDismissRecommendation = (id: string) => {
-    setRecommendations(
-      recommendations.map((r) =>
-        r.id === id ? { ...r, isRead: true } : r
-      )
-    );
+  const handleDismissRecommendation = (id: string) =>
+    setRecommendations((prev) => prev.map((r) => (r.id === id ? { ...r, isRead: true } : r)));
+
+  // «Сбросить демо-данные» в профиле теперь просто перечитывает данные с сервера
+  const handleResetData = async () => {
+    if (currentUser && currentProfile) await startSession(currentUser, currentProfile).catch(fail);
   };
 
-  const handleResetData = () => {
-    StorageService.resetAllData();
-    setCurrentUserId('user-1');
-    setUsers(StorageService.getUsers());
-    setProfiles(StorageService.getProfiles());
-    setProducts(StorageService.getProducts());
-    setRecipes(StorageService.getRecipes());
-    setDiaryEntries(StorageService.getDiary());
-    setWeights(StorageService.getWeights());
-    setRecommendations(StorageService.getRecommendations());
-    setBackups(StorageService.getBackups());
-    setActiveTab('dashboard');
-  };
+  const todayEntries = diaryEntries.filter((e) => e.date === todayStr());
 
-  // Today's entries for current user (filtered by today date 2026-10-13)
-  const todayDate = '2026-10-13';
-  const todayEntries = diaryEntries.filter(
-    (e) => e.date === todayDate && (!currentUser || e.userId === currentUser.id)
-  );
+  if (loading) {
+    return <div className="min-h-screen flex items-center justify-center text-[#546E7A]">Загрузка…</div>;
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#2D312E]">
-      {/* Main Header */}
       <Header
         currentUser={currentUser}
         activeTab={activeTab}
@@ -360,16 +314,15 @@ export default function App() {
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
         onSwitchUser={handleSwitchUser}
-        allUsers={users}
+        allUsers={currentUser ? [currentUser] : []}
       />
 
-      {/* Main Content Router */}
       <main className="grow">
         {(!currentUser || activeTab === 'landing') && (
           <LandingPage
             onOpenAuth={() => setAuthModalOpen(true)}
             onQuickDemoLogin={(id) => handleSwitchUser(id)}
-            onCalculateQuick={() => setActiveTab('diary')}
+            onCalculateQuick={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -380,10 +333,8 @@ export default function App() {
                 currentUser={currentUser}
                 profile={currentProfile}
                 todayEntries={todayEntries}
-                recommendations={recommendations.filter(
-                  (r) => r.userId === currentUser.id
-                )}
-                weights={weights.filter((w) => w.userId === currentUser.id)}
+                recommendations={recommendations}
+                weights={weights}
                 onNavigate={(tab) => setActiveTab(tab)}
                 onOpenAddModal={(meal) => {
                   setQuickAddMealType((meal as MealType) || 'breakfast');
@@ -397,9 +348,7 @@ export default function App() {
               <Diary
                 currentUser={currentUser}
                 profile={currentProfile}
-                diaryEntries={diaryEntries.filter(
-                  (e) => e.userId === currentUser.id
-                )}
+                diaryEntries={diaryEntries}
                 products={products}
                 recipes={recipes}
                 onAddEntry={handleAddDiaryEntry}
@@ -415,9 +364,8 @@ export default function App() {
                 products={products}
                 onAddProduct={handleAddProduct}
                 onDeleteProduct={handleDeleteProduct}
-                onSelectForDiary={(prod) => {
-                  setActiveTab('diary');
-                }}
+                onProductImage={handleProductImage}
+                onSelectForDiary={() => setActiveTab('diary')}
               />
             )}
 
@@ -427,7 +375,9 @@ export default function App() {
                 recipes={recipes}
                 products={products}
                 onAddRecipe={handleAddRecipe}
+                onUpdateRecipe={handleUpdateRecipe}
                 onDeleteRecipe={handleDeleteRecipe}
+                onRecipeImage={handleRecipeImage}
                 onAddRecipeToDiary={handleAddRecipeToDiary}
               />
             )}
@@ -436,10 +386,8 @@ export default function App() {
               <Analytics
                 currentUser={currentUser}
                 profile={currentProfile}
-                diaryEntries={diaryEntries.filter(
-                  (e) => e.userId === currentUser.id
-                )}
-                weights={weights.filter((w) => w.userId === currentUser.id)}
+                diaryEntries={diaryEntries}
+                weights={weights}
                 onAddWeight={handleAddWeight}
                 onDeleteWeight={handleDeleteWeight}
               />
@@ -449,11 +397,9 @@ export default function App() {
               <Export
                 currentUser={currentUser}
                 profile={currentProfile}
-                diaryEntries={diaryEntries.filter(
-                  (e) => e.userId === currentUser.id
-                )}
+                diaryEntries={diaryEntries}
                 recipes={recipes}
-                weights={weights.filter((w) => w.userId === currentUser.id)}
+                weights={weights}
               />
             )}
 
@@ -485,18 +431,36 @@ export default function App() {
         )}
       </main>
 
-      {/* Global Footer */}
       <Footer onNavigate={(tab) => setActiveTab(tab)} />
 
-      {/* Auth Modal */}
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onLogin={handleLogin}
         onRegister={handleRegister}
         onQuickSelectUser={handleSwitchUser}
-        users={users}
       />
+
+      {resetToken && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleResetPassword} className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-3">
+            <h3 className="text-lg font-bold">Новый пароль</h3>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Не короче 6 символов"
+              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
+            />
+            <div className="flex gap-2">
+              <button type="submit" className="flex-1 py-2 rounded-xl bg-[#4CAF50] text-white text-sm font-bold">Сохранить</button>
+              <button type="button" onClick={() => setResetToken(null)} className="px-4 py-2 rounded-xl border text-sm">Отмена</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

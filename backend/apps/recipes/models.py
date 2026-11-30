@@ -20,13 +20,17 @@ class Recipe(models.Model):
     proteins_per_serving = models.FloatField(default=0)
     fats_per_serving = models.FloatField(default=0)
     carbs_per_serving = models.FloatField(default=0)
+    image = models.CharField(max_length=500, blank=True, default='')
+    cook_time_minutes = models.PositiveIntegerField(null=True, blank=True)
+    instructions = models.JSONField(default=list, blank=True)
     is_public = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
 class RecipeIngredient(models.Model):
     recipe = models.ForeignKey(Recipe, on_delete=models.CASCADE, related_name='ingredients')
-    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
+    product_name = models.CharField(max_length=255, default='')
     amount_g = models.FloatField()
     calories = models.FloatField()
     proteins = models.FloatField()

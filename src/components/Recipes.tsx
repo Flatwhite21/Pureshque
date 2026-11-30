@@ -1,3 +1,4 @@
+import { ImageControls } from './ImageControls';
 import React, { useState } from 'react';
 import {
   ChefHat,
@@ -15,14 +16,16 @@ import {
 } from 'lucide-react';
 import { Product, Recipe, RecipeIngredient, User } from '../types';
 import { calculateIngredientNutrients, calculateRecipeTotals } from '../utils/calculations';
-import { exportRecipesToCSV } from '../utils/export';
+import { api } from '../api';
 
 interface RecipesProps {
   currentUser: User | null;
   recipes: Recipe[];
   products: Product[];
   onAddRecipe: (recipe: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onUpdateRecipe: (id: string, recipe: Partial<Recipe>) => Promise<void>;
   onDeleteRecipe: (id: string) => void;
+  onRecipeImage: (id: string, file: File | null) => Promise<Recipe | null>;
   onAddRecipeToDiary?: (recipe: Recipe, servings: number) => void;
 }
 
@@ -31,12 +34,15 @@ export const Recipes: React.FC<RecipesProps> = ({
   recipes,
   products,
   onAddRecipe,
+  onUpdateRecipe,
   onDeleteRecipe,
+  onRecipeImage,
   onAddRecipeToDiary,
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'my'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [builderOpen, setBuilderOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [interactiveServings, setInteractiveServings] = useState<number>(1);
 
@@ -83,7 +89,7 @@ export const Recipes: React.FC<RecipesProps> = ({
       return;
     }
 
-    onAddRecipe({
+    const payload = {
       title: title.trim(),
       description: description.trim(),
       authorId: currentUser?.id || 'guest',
@@ -105,9 +111,12 @@ export const Recipes: React.FC<RecipesProps> = ({
       ingredients,
       isPublic,
       cookTimeMinutes: Number(cookTime),
-      image: '/src/assets/images/food_healthy_ingredients_1792075778151.jpg',
-    });
+      image: '/images/food_healthy_ingredients_1792075778151.jpg',
+    };
+    if (editingId) onUpdateRecipe(editingId, payload);
+    else onAddRecipe(payload);
 
+    setEditingId(null);
     setBuilderOpen(false);
     // Reset form
     setTitle('');
@@ -137,9 +146,9 @@ export const Recipes: React.FC<RecipesProps> = ({
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => exportRecipesToCSV(recipes)}
+            onClick={() => api.exportRecipesXlsx().catch((e) => alert(e.message))}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white text-[#2E7D32] border border-[#C8E6C9] hover:bg-[#F1F8E9] text-xs font-semibold shadow-2xs transition-colors"
-            title="Экспорт всех рецептов в Excel (.csv)"
+            title="Экспорт рецептов в Excel (.xlsx)"
           >
             <Download className="w-4 h-4 text-[#4CAF50]" />
             Экспорт в Excel
@@ -148,6 +157,10 @@ export const Recipes: React.FC<RecipesProps> = ({
           {currentUser && (
             <button
               onClick={() => {
+                setEditingId(null);
+                setTitle('');
+                setDescription('');
+                setServings(1);
                 setIngredients([]);
                 setBuilderOpen(true);
               }}
@@ -407,6 +420,16 @@ export const Recipes: React.FC<RecipesProps> = ({
 
             {/* Modal Actions */}
             <div className="mt-6 flex gap-2">
+              {currentUser && (selectedRecipe.authorId === currentUser.id || currentUser.role === 'admin') && (
+                <div className="w-full">
+                  <ImageControls
+                    hasImage={!!selectedRecipe.image}
+                    onUpload={async (f) => { const u = await onRecipeImage(selectedRecipe.id, f); if (u) setSelectedRecipe(u); }}
+                    onRemove={async () => { const u = await onRecipeImage(selectedRecipe.id, null); if (u) setSelectedRecipe(u); }}
+                  />
+                </div>
+              )}
+
               {currentUser && onAddRecipeToDiary && (
                 <button
                   onClick={() => {
@@ -419,7 +442,26 @@ export const Recipes: React.FC<RecipesProps> = ({
                 </button>
               )}
 
-              {currentUser && selectedRecipe.authorId === currentUser.id && (
+              {currentUser && (selectedRecipe.authorId === currentUser.id || currentUser.role === 'admin') && (
+                <button
+                  onClick={() => {
+                    setEditingId(selectedRecipe.id);
+                    setTitle(selectedRecipe.title);
+                    setDescription(selectedRecipe.description);
+                    setServings(selectedRecipe.servings);
+                    setCookTime(selectedRecipe.cookTimeMinutes || 20);
+                    setIsPublic(selectedRecipe.isPublic);
+                    setIngredients(selectedRecipe.ingredients);
+                    setSelectedRecipe(null);
+                    setBuilderOpen(true);
+                  }}
+                  className="px-3 py-2.5 rounded-xl bg-[#F1F8E9] text-[#1B5E20] hover:bg-[#E8F5E9] text-xs font-semibold"
+                >
+                  Редактировать
+                </button>
+              )}
+
+              {currentUser && (selectedRecipe.authorId === currentUser.id || currentUser.role === 'admin') && (
                 <button
                   onClick={() => {
                     onDeleteRecipe(selectedRecipe.id);
@@ -449,9 +491,9 @@ export const Recipes: React.FC<RecipesProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-[#EDF2F7]">
               <div className="flex items-center gap-2">
                 <ChefHat className="w-5 h-5 text-[#4CAF50]" />
-                <h3 className="text-lg font-bold text-[#1A202C]">Конструктор рецепта</h3>
+                <h3 className="text-lg font-bold text-[#1A202C]">{editingId ? "Редактирование рецепта" : "Конструктор рецепта"}</h3>
               </div>
-              <button onClick={() => setBuilderOpen(false)} className="p-1 rounded-lg text-[#A0AEC0]">
+              <button onClick={() => { setBuilderOpen(false); setEditingId(null); }} className="p-1 rounded-lg text-[#A0AEC0]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -614,7 +656,7 @@ export const Recipes: React.FC<RecipesProps> = ({
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setBuilderOpen(false)}
+                  onClick={() => { setBuilderOpen(false); setEditingId(null); }}
                   className="flex-1 py-2.5 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#4A5568]"
                 >
                   Отмена

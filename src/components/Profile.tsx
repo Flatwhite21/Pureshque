@@ -99,14 +99,14 @@ export const ProfileView: React.FC<ProfileProps> = ({
 
         <button
           onClick={() => {
-            if (confirm('Сбросить данные профиля и дневника к начальным значениям?')) {
+            if (confirm('Перечитать данные с сервера?')) {
               onResetData();
             }
           }}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#718096] hover:bg-[#F1F5F9] border border-[#CBD5E1]"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          Сбросить демо-данные
+          Обновить данные
         </button>
       </div>
 

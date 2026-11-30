@@ -9,6 +9,8 @@ class DiaryEntry(models.Model):
     meal_type = models.CharField(max_length=20)
     product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True)
     recipe = models.ForeignKey(Recipe, on_delete=models.SET_NULL, null=True, blank=True)
+    product_name = models.CharField(max_length=255, default='')
+    image = models.CharField(max_length=500, blank=True, default='')
     amount_g = models.FloatField(null=True, blank=True)
     servings = models.FloatField(null=True, blank=True)
     calories = models.FloatField()
@@ -22,3 +24,6 @@ class WeightEntry(models.Model):
     date = models.DateField(db_index=True)
     weight_kg = models.FloatField()
     note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ['date']

@@ -30,8 +30,12 @@ services:
       dockerfile: Dockerfile
     container_name: pureshque_backend
     restart: always
+    env_file:
+      - .env
     command: >
-      sh -c "python manage.py migrate &&
+      sh -c "python manage.py makemigrations users products recipes diary exports --noinput &&
+             python manage.py migrate --noinput &&
+             python manage.py seed &&
              python manage.py runserver 0.0.0.0:8000"
     volumes:
       - ./backend:/app
@@ -46,7 +50,9 @@ services:
       - DB_HOST=db
       - DB_PORT=5432
       - REDIS_URL=redis://redis:6379/0
-      - YANDEX_DISK_TOKEN=y0_mock_token_for_yandex_disk
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+      - FRONTEND_URL=http://localhost:3000
     depends_on:
       db:
         condition: service_healthy
@@ -59,12 +65,16 @@ services:
       dockerfile: Dockerfile
     container_name: pureshque_celery
     restart: always
+    env_file:
+      - .env
     command: celery -A config.celery worker -l info
     volumes:
       - ./backend:/app
     environment:
       - DB_HOST=db
       - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     depends_on:
       - backend
       - redis

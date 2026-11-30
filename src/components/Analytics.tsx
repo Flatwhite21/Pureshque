@@ -1,3 +1,4 @@
+import { todayStr } from '../utils/date';
 import React, { useState } from 'react';
 import {
   Calendar,
@@ -36,7 +37,7 @@ export const Analytics: React.FC<AnalyticsProps> = ({
   const [period, setPeriod] = useState<'week' | 'month' | 'all'>('week');
   const [weightModalOpen, setWeightModalOpen] = useState(false);
   const [newWeight, setNewWeight] = useState<number>(profile.weightKg || 62.0);
-  const [newWeightDate, setNewWeightDate] = useState<string>('2026-10-13');
+  const [newWeightDate, setNewWeightDate] = useState<string>(todayStr());
   const [newWeightNote, setNewWeightNote] = useState<string>('');
 
   // Group diary by date

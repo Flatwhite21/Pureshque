@@ -1,3 +1,5 @@
+import { api } from '../api';
+import { addDays, todayStr } from '../utils/date';
 import React, { useState } from 'react';
 import {
   Calendar,
@@ -11,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { DiaryEntry, Profile, Recipe, User, WeightEntry } from '../types';
-import { exportRecipesToCSV, printAnalyticsReport, printDiaryReport } from '../utils/export';
+import { printAnalyticsReport, printDiaryRangeReport } from '../utils/export';
 
 interface ExportProps {
   currentUser: User;
@@ -37,111 +39,52 @@ export const Export: React.FC<ExportProps> = ({
   recipes,
   weights,
 }) => {
-  const [diaryPeriod, setDiaryPeriod] = useState<string>('2026-10-13');
-  const [tasks, setTasks] = useState<ExportTaskItem[]>([
-    {
-      id: 'task-1',
-      name: 'Pureshque_Дневник_2026-10-12.pdf',
-      type: 'diary_pdf',
-      date: '2026-10-12 21:00',
-      status: 'done',
-      fileSize: '342 КБ',
-    },
-    {
-      id: 'task-2',
-      name: 'Pureshque_Рецепты_Каталог.xlsx',
-      type: 'recipes_xlsx',
-      date: '2026-10-10 14:15',
-      status: 'done',
-      fileSize: '48 КБ',
-    },
-  ]);
+  const [diaryFrom, setDiaryFrom] = useState<string>(addDays(todayStr(), -6));
+  const [diaryTo, setDiaryTo] = useState<string>(todayStr());
+  const [tasks, setTasks] = useState<ExportTaskItem[]>([]);
+  const addTask = (name: string, type: ExportTaskItem['type']) =>
+    setTasks((prev) => [
+      { id: `task-${Date.now()}`, name, type, date: new Date().toLocaleTimeString('ru-RU').slice(0, 5), status: 'done', fileSize: '—' },
+      ...prev,
+    ]);
 
   const [loadingType, setLoadingType] = useState<string | null>(null);
 
-  // Trigger Diary PDF export
   const handleExportDiary = () => {
-    setLoadingType('diary');
-    const dayEntries = diaryEntries.filter((e) => e.date === diaryPeriod);
-
-    // Simulate Celery worker background export task
-    setTimeout(() => {
-      setLoadingType(null);
-      printDiaryReport(
-        dayEntries,
-        diaryPeriod,
-        profile,
-        `${currentUser.firstName} ${currentUser.lastName}`
-      );
-
-      setTasks([
-        {
-          id: `task-${Date.now()}`,
-          name: `Pureshque_Дневник_${diaryPeriod}.pdf`,
-          type: 'diary_pdf',
-          date: new Date().toLocaleTimeString('ru-RU').slice(0, 5),
-          status: 'done',
-          fileSize: '298 КБ',
-        },
-        ...tasks,
-      ]);
-    }, 600);
+    printDiaryRangeReport(diaryEntries, diaryFrom, diaryTo, profile, `${currentUser.firstName} ${currentUser.lastName}`);
+    addTask(`Pureshque_Дневник_${diaryFrom}_${diaryTo}.pdf`, 'diary_pdf');
   };
 
-  // Trigger Recipes XLSX export
-  const handleExportRecipes = () => {
+  const handleExportRecipes = async () => {
     setLoadingType('recipes');
-    setTimeout(() => {
+    try {
+      await api.exportRecipesXlsx();
+      addTask(`Pureshque_Рецепты_${todayStr()}.xlsx`, 'recipes_xlsx');
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Не удалось выгрузить файл');
+    } finally {
       setLoadingType(null);
-      exportRecipesToCSV(recipes);
-
-      setTasks([
-        {
-          id: `task-${Date.now()}`,
-          name: `Pureshque_Рецепты_${new Date().toISOString().slice(0, 10)}.xlsx`,
-          type: 'recipes_xlsx',
-          date: new Date().toLocaleTimeString('ru-RU').slice(0, 5),
-          status: 'done',
-          fileSize: `${Math.round(recipes.length * 8 + 24)} КБ`,
-        },
-        ...tasks,
-      ]);
-    }, 600);
+    }
   };
 
-  // Trigger Analytics PDF export
+  // Отчёт по последним 30 дням — считаем по реальным записям дневника
   const handleExportAnalytics = () => {
-    setLoadingType('analytics');
-    setTimeout(() => {
-      setLoadingType(null);
-      printAnalyticsReport(
-        `${currentUser.firstName} ${currentUser.lastName}`,
-        profile,
-        weights,
-        'Октябрь 2026 г.',
-        {
-          avgCalories: 1680,
-          avgProteins: 114,
-          avgFats: 56,
-          avgCarbs: 180,
-          minCalories: 1240,
-          maxCalories: 1950,
-          daysCount: 7,
-        }
-      );
-
-      setTasks([
-        {
-          id: `task-${Date.now()}`,
-          name: `Pureshque_Аналитика_Октябрь_2026.pdf`,
-          type: 'analytics_pdf',
-          date: new Date().toLocaleTimeString('ru-RU').slice(0, 5),
-          status: 'done',
-          fileSize: '512 КБ',
-        },
-        ...tasks,
-      ]);
-    }, 700);
+    const byDay: Record<string, { c: number; p: number; f: number; u: number }> = {};
+    diaryEntries.forEach((e) => {
+      const d = (byDay[e.date] ||= { c: 0, p: 0, f: 0, u: 0 });
+      d.c += e.calories; d.p += e.proteins; d.f += e.fats; d.u += e.carbs;
+    });
+    const dates = Object.keys(byDay).sort().slice(-30);
+    const n = Math.max(1, dates.length);
+    const avg = (k: 'c' | 'p' | 'f' | 'u') => Math.round(dates.reduce((s, d) => s + byDay[d][k], 0) / n);
+    const cals = dates.map((d) => byDay[d].c);
+    printAnalyticsReport(`${currentUser.firstName} ${currentUser.lastName}`, profile, weights, 'Последние 30 дней', {
+      avgCalories: avg('c'), avgProteins: avg('p'), avgFats: avg('f'), avgCarbs: avg('u'),
+      minCalories: cals.length ? Math.round(Math.min(...cals)) : 0,
+      maxCalories: cals.length ? Math.round(Math.max(...cals)) : 0,
+      daysCount: dates.length,
+    });
+    addTask(`Pureshque_Аналитика_${todayStr()}.pdf`, 'analytics_pdf');
   };
 
   return (
@@ -163,19 +106,17 @@ export const Export: React.FC<ExportProps> = ({
             </div>
             <h3 className="font-bold text-lg text-[#1A202C]">Дневник питания в PDF</h3>
             <p className="text-xs text-[#718096] mt-1 leading-relaxed">
-              Печатный протокол приемов пищи за день: завтрак, обед, ужин, перекусы с итоговым КБЖУ и полем для подписи диетолога.
+              Печатный протокол приемов пищи за выбранный период: завтрак, обед, ужин, перекусы с итоговым КБЖУ и полем для подписи диетолога.
             </p>
 
             <div className="mt-4">
               <label className="block text-[11px] font-semibold text-[#546E7A] uppercase mb-1">
-                Выберите дату рациона:
+                Период рациона (с — по):
               </label>
-              <input
-                type="date"
-                value={diaryPeriod}
-                onChange={(e) => setDiaryPeriod(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-xl border border-[#CBD5E1] text-xs font-semibold"
-              />
+              <div className="flex gap-2">
+                <input type="date" value={diaryFrom} onChange={(e) => setDiaryFrom(e.target.value)} className="w-full px-3 py-1.5 rounded-xl border border-[#CBD5E1] text-xs font-semibold" />
+                <input type="date" value={diaryTo} onChange={(e) => setDiaryTo(e.target.value)} className="w-full px-3 py-1.5 rounded-xl border border-[#CBD5E1] text-xs font-semibold" />
+              </div>
             </div>
           </div>
 
@@ -287,7 +228,7 @@ export const Export: React.FC<ExportProps> = ({
                 <button
                   onClick={() => {
                     if (task.type === 'recipes_xlsx') {
-                      exportRecipesToCSV(recipes);
+                      handleExportRecipes();
                     } else if (task.type === 'diary_pdf') {
                       handleExportDiary();
                     } else {
