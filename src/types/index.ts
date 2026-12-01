@@ -1,5 +1,5 @@
 export type Role = 'user' | 'admin';
-export type AuthProvider = 'email' | 'vk' | 'yandex';
+export type AuthProvider = 'email' | 'vk' | 'yandex' | 'phone';
 export type Gender = 'male' | 'female';
 export type ActivityLevel = 'min' | 'low' | 'medium' | 'high' | 'very_high';
 export type Goal = 'lose' | 'maintain' | 'gain';
@@ -25,6 +25,9 @@ export interface User {
   provider: AuthProvider;
   isActive: boolean;
   emailVerified: boolean;
+  phone: string;
+  phoneVerified: boolean;
+  hasPassword: boolean;
   dateJoined: string;
   lastLogin: string;
   avatarUrl?: string;

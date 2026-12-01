@@ -129,3 +129,6 @@ CELERY_BROKER_URL = os.getenv('CELERY_BROKER_URL', os.getenv('REDIS_URL', 'redis
 CELERY_RESULT_BACKEND = os.getenv('CELERY_RESULT_BACKEND', CELERY_BROKER_URL)
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
+
+# SMS (sms.ru). Без ключа коды печатаются в консоль backend, а при DEBUG=True ещё и показываются в форме
+SMS_RU_API_ID = os.getenv('SMS_RU_API_ID', '')

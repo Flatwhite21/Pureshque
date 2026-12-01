@@ -10,12 +10,15 @@ class User(AbstractUser):
         ('email', 'Email'),
         ('vk', 'ВКонтакте'),
         ('yandex', 'Яндекс'),
+        ('phone', 'Телефон'),
     )
 
     email = models.EmailField(unique=True, verbose_name="Email")
     role = models.CharField(max_length=10, choices=ROLE_CHOICES, default='user')
     provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES, default='email')
     email_verified = models.BooleanField(default=False)
+    phone = models.CharField(max_length=20, unique=True, null=True, blank=True, verbose_name="Телефон")
+    phone_verified = models.BooleanField(default=False)
     avatar = models.ImageField(upload_to='avatars/', null=True, blank=True)
 
     USERNAME_FIELD = 'email'
@@ -83,3 +86,13 @@ class Profile(models.Model):
         self.daily_carb_norm = carbs
         self.save()
         return calories, proteins, fats, carbs
+
+
+class PhoneCode(models.Model):
+    """Одноразовый код из SMS для входа по телефону или подтверждения номера в профиле."""
+    phone = models.CharField(max_length=20, db_index=True)
+    code_hash = models.CharField(max_length=64)
+    purpose = models.CharField(max_length=10, default='login')  # login | confirm
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)

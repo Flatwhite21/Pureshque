@@ -5,13 +5,15 @@ from django.utils.dateparse import parse_datetime
 
 from apps.diary.models import DiaryEntry, WeightEntry
 from apps.products.models import Product
+from apps.products.catalog_data import IMG, PRODUCTS, RECIPES
+from apps.recipes.calc import fill_totals, r1
 from apps.recipes.models import Recipe, RecipeIngredient
 from apps.users.models import Profile, User
 
-# Тестовые учётные записи: id в seed.json -> (логин, email, пароль)
+# Тестовые учётные записи: id в seed.json -> (логин, email, пароль, телефон)
 ACCOUNTS = {
-    'user-1': ('user', 'user@pureshque.ru', 'user'),
-    'user-admin': ('admin', 'admin@pureshque.ru', 'admin'),
+    'user-1': ('user', 'user@pureshque.ru', 'user', '+79990000001'),
+    'user-admin': ('admin', 'admin@pureshque.ru', 'admin', '+79990000002'),
 }
 
 
@@ -20,15 +22,17 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         if User.objects.exists():
-            self.stdout.write('В базе уже есть пользователи — seed пропущен.')
+            self.stdout.write('В базе уже есть пользователи — тестовые аккаунты не трогаем.')
+            self.add_catalog()
             return
         data = json.load(open(settings.BASE_DIR / 'fixtures' / 'seed.json', encoding='utf-8'))
         users, products, recipes = {}, {}, {}
         for u in data['users']:
-            username, email, password = ACCOUNTS.get(u['id'], (u['email'], u['email'], None))  # без пароля = вход только через соцсеть
+            username, email, password, phone = ACCOUNTS.get(u['id'], (u['email'], u['email'], None, None))  # без пароля = вход только через соцсеть
             user = User.objects.create_user(
                 username=username, email=email, password=password, first_name=u['firstName'],
-                last_name=u['lastName'], role=u['role'], provider=u['provider'], email_verified=True)
+                last_name=u['lastName'], role=u['role'], provider=u['provider'], email_verified=True,
+                phone=phone, phone_verified=bool(phone))
             User.objects.filter(pk=user.pk).update(date_joined=parse_datetime(u['dateJoined']))
             users[u['id']] = user
             pr = data['profiles'].get(u['id'])
@@ -65,4 +69,38 @@ class Command(BaseCommand):
                 fats=d['fats'], carbs=d['carbs'])
         for w in data['weights']:
             WeightEntry.objects.create(user=users[w['userId']], date=w['date'], weight_kg=w['weightKg'], note=w.get('note', ''))
+        self.add_catalog()
         self.stdout.write(self.style.SUCCESS('Готово. Вход: user / user (пользователь), admin / admin (администратор)'))
+
+    def add_catalog(self):
+        """Добавляет справочник продуктов и блюд. Уже существующие по названию пропускаются."""
+        admin = User.objects.filter(role='admin').first()
+        have = {n.lower() for n in Product.objects.filter(is_global=True).values_list('name', flat=True)}
+        new_products = [
+            Product(name=n, category=cat, calories_per_100g=k, proteins_per_100g=p, fats_per_100g=f,
+                    carbs_per_100g=c, is_global=True, owner=admin, source='admin')
+            for n, cat, k, p, f, c in PRODUCTS if n.lower() not in have]
+        Product.objects.bulk_create(new_products)
+        by_name = {p.name: p for p in Product.objects.filter(is_global=True)}
+        have_recipes = set(Recipe.objects.values_list('title', flat=True))
+        added = 0
+        for title, desc, servings, minutes, img, items, steps in RECIPES:
+            if title in have_recipes:
+                continue
+            rows, w, kcal, pr, fa, ca = [], 0.0, 0.0, 0.0, 0.0, 0.0
+            for name, grams in items:
+                prod, k = by_name[name], grams / 100
+                row = RecipeIngredient(product=prod, product_name=prod.name, amount_g=grams,
+                                       calories=r1(prod.calories_per_100g * k), proteins=r1(prod.proteins_per_100g * k),
+                                       fats=r1(prod.fats_per_100g * k), carbs=r1(prod.carbs_per_100g * k))
+                rows.append(row)
+                w += grams; kcal += row.calories; pr += row.proteins; fa += row.fats; ca += row.carbs
+            recipe = Recipe(title=title, description=desc, author=admin, image=IMG[img], is_public=True,
+                            cook_time_minutes=minutes, instructions=steps)
+            fill_totals(recipe, w, kcal, pr, fa, ca, servings)
+            recipe.save()
+            for row in rows:
+                row.recipe = recipe
+            RecipeIngredient.objects.bulk_create(rows)
+            added += 1
+        self.stdout.write(f'Каталог: добавлено продуктов — {len(new_products)}, блюд — {added}.')

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Flame } from 'lucide-react';
 
-export const Footer: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavigate }) => {
+export const Footer: React.FC<{ onNavigate: (tab: string) => void; showNav: boolean }> = ({ onNavigate, showNav }) => {
   return (
     <footer className="bg-white border-t border-[#E0E7DE] mt-16 text-xs text-[#718096]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -15,6 +15,7 @@ export const Footer: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavi
             <span>Сервис расчёта КБЖУ, ведения дневника питания и анализа рациона</span>
           </div>
 
+          {showNav && (
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <button onClick={() => onNavigate('dashboard')} className="hover:text-[#1B5E20] transition-colors">Дашборд</button>
             <button onClick={() => onNavigate('diary')} className="hover:text-[#1B5E20] transition-colors">Дневник</button>
@@ -23,6 +24,7 @@ export const Footer: React.FC<{ onNavigate: (tab: string) => void }> = ({ onNavi
             <button onClick={() => onNavigate('analytics')} className="hover:text-[#1B5E20] transition-colors">Аналитика</button>
             <button onClick={() => onNavigate('export')} className="hover:text-[#1B5E20] transition-colors">Экспорт</button>
           </div>
+          )}
         </div>
 
         <div className="mt-6 pt-4 border-t border-[#F0F4EF] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#A0AEC0] gap-2">

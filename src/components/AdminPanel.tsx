@@ -52,7 +52,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const filteredUsers = users.filter((u) =>
-    u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
+    (u.email || u.phone).toLowerCase().includes(userSearch.toLowerCase()) ||
     u.firstName.toLowerCase().includes(userSearch.toLowerCase()) ||
     u.lastName.toLowerCase().includes(userSearch.toLowerCase())
   );
@@ -235,7 +235,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <td className="px-4 py-3 font-semibold text-[#1A202C]">
                       {u.firstName} {u.lastName}
                     </td>
-                    <td className="px-4 py-3 text-[#546E7A]">{u.email}</td>
+                    <td className="px-4 py-3 text-[#546E7A]">{u.email || u.phone}</td>
                     <td className="px-4 py-3">
                       <span
                         className={`px-2 py-0.5 rounded-md font-semibold text-[10px] ${

@@ -56,18 +56,35 @@ async function download(path: string, filename: string) {
 }
 
 export interface AuthResult { access: string; user: User; profile: Profile }
+export interface PhoneCodeResult { ok: boolean; phone: string; sent: boolean; debugCode?: string | null }
+export interface OAuthStart { url: string; verifier?: string; state?: string }
 
 export const api = {
   // авторизация
   login: (email: string, password: string) => json<AuthResult>('/auth/login/', 'POST', { email, password }),
-  register: (d: { email: string; password: string; firstName: string; lastName: string }) =>
+  register: (d: { email: string; password: string; passwordConfirm: string; firstName: string; lastName: string }) =>
     json<AuthResult>('/auth/register/', 'POST', d),
   me: () => json<{ user: User; profile: Profile }>('/auth/me/'),
   confirmEmail: (token: string) => json('/auth/confirm/', 'POST', { token }),
   forgot: (email: string) => json('/auth/password-reset/', 'POST', { email }),
-  resetPassword: (token: string, password: string) => json('/auth/password-reset/confirm/', 'POST', { token, password }),
-  oauthUrl: (provider: string) => json<{ url: string }>(`/auth/oauth/${provider}/url/`),
-  oauthLogin: (provider: string, code: string) => json<AuthResult>(`/auth/oauth/${provider}/`, 'POST', { code }),
+  resetPassword: (token: string, password: string, passwordConfirm: string) =>
+    json('/auth/password-reset/confirm/', 'POST', { token, password, passwordConfirm }),
+  phoneRequest: (phone: string) => json<PhoneCodeResult>('/auth/phone/request/', 'POST', { phone }),
+  phoneVerify: (phone: string, code: string, firstName?: string) =>
+    json<AuthResult>('/auth/phone/verify/', 'POST', { phone, code, firstName }),
+  oauthUrl: (provider: string) => json<OAuthStart>(`/auth/oauth/${provider}/url/`),
+  oauthLogin: (provider: string, d: { code: string; verifier?: string; state?: string; deviceId?: string }) =>
+    json<AuthResult>(`/auth/oauth/${provider}/`, 'POST', d),
+  // аккаунт
+  updateAccount: (d: { firstName: string; lastName: string; email: string }) => json<User>('/account/', 'PUT', d),
+  changePassword: (d: { oldPassword?: string; newPassword: string; confirmPassword: string }) =>
+    json<AuthResult>('/account/password/', 'POST', d),
+  accountPhoneRequest: (phone: string) => json<PhoneCodeResult>('/account/phone/', 'POST', { phone }),
+  accountPhoneConfirm: (phone: string, code: string) => json<User>('/account/phone/?step=confirm', 'POST', { phone, code }),
+  removePhone: () => json<User>('/account/phone/', 'DELETE'),
+  uploadAvatar: (file: File) => { const f = new FormData(); f.append('image', file); return json<User>('/account/avatar/', 'POST', f); },
+  removeAvatar: () => json<User>('/account/avatar/', 'DELETE'),
+  resendConfirmation: () => json('/account/resend-confirmation/', 'POST'),
   // профиль
   saveProfile: (p: Profile) => json<Profile>('/profile/', 'PUT', p),
   // продукты

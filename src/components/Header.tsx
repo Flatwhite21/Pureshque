@@ -140,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
                       <p className="text-sm font-semibold text-[#1A202C]">
                         {currentUser.firstName} {currentUser.lastName}
                       </p>
-                      <p className="text-xs text-[#718096] truncate">{currentUser.email}</p>
+                      <p className="text-xs text-[#718096] truncate">{currentUser.email || currentUser.phone}</p>
                     </div>
 
                     <button

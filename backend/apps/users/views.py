@@ -1,13 +1,15 @@
+import base64
+import hashlib
 import os
+import secrets
+
 import requests
 from django.conf import settings
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
-from django.db.models import Q
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.utils.http import urlsafe_base64_decode
 from rest_framework import status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +17,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.common import IsAdminRole, iso, sid
 from .models import Profile, User
+from .services import (check_code, has_real_email, issue_code, normalize_phone, send_link_mail)
 
 
 def err(msg, code=status.HTTP_400_BAD_REQUEST):
@@ -23,9 +26,11 @@ def err(msg, code=status.HTTP_400_BAD_REQUEST):
 
 def user_dict(u):
     return {
-        'id': sid(u.id), 'email': u.email, 'firstName': u.first_name, 'lastName': u.last_name,
+        'id': sid(u.id), 'email': u.email if has_real_email(u.email) else '',
+        'firstName': u.first_name, 'lastName': u.last_name,
         'role': 'admin' if (u.role == 'admin' or u.is_superuser) else 'user',
         'provider': u.provider, 'isActive': u.is_active, 'emailVerified': u.email_verified,
+        'phone': u.phone or '', 'phoneVerified': u.phone_verified, 'hasPassword': u.has_usable_password(),
         'dateJoined': iso(u.date_joined), 'lastLogin': iso(u.last_login or u.date_joined),
         'avatarUrl': u.avatar.url if u.avatar else None,
     }
@@ -57,17 +62,6 @@ def auth_payload(user):
     }
 
 
-def send_link_mail(user, subject, param, text):
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    link = f'{settings.FRONTEND_URL}/?{param}={uid}:{token}'
-    try:
-        send_mail(subject, f'{text}\n\n{link}\n\nКоманда Pureshque', settings.DEFAULT_FROM_EMAIL,
-                  [user.email], fail_silently=False)
-    except Exception as e:  # SMTP не настроен — не ломаем регистрацию
-        print('Не удалось отправить письмо:', e, '\nСсылка:', link)
-
-
 def user_from_token(value):
     try:
         uid, token = (value or '').split(':', 1)
@@ -77,6 +71,33 @@ def user_from_token(value):
     return user if default_token_generator.check_token(user, token) else None
 
 
+def find_user(login):
+    """Ищет по email или телефону (запасной вариант — внутренний логин, например admin)."""
+    login = (login or '').strip()
+    if '@' in login:
+        return User.objects.filter(email__iexact=login).first()
+    phone = normalize_phone(login)
+    if phone:
+        return User.objects.filter(phone=phone).first()
+    return User.objects.filter(username__iexact=login).first()
+
+
+def check_new_password(password, confirm):
+    if len(password or '') < 6:
+        return 'Пароль должен быть не короче 6 символов'
+    if password != confirm:
+        return 'Пароли не совпадают'
+    return None
+
+
+def create_social_user(email, first, last, provider):
+    user = User.objects.create_user(username=email, email=email, first_name=first or 'Пользователь',
+                                    last_name=last or '', provider=provider, email_verified=True)
+    user.set_unusable_password()
+    user.save()
+    return user
+
+
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
@@ -84,16 +105,18 @@ class RegisterView(APIView):
         d = request.data
         email = (d.get('email') or '').strip().lower()
         password = d.get('password') or ''
-        if '@' not in email:
+        if '@' not in email or '.' not in email.split('@')[-1]:
             return err('Укажите корректный email')
-        if len(password) < 6:
-            return err('Пароль должен быть не короче 6 символов')
+        if not (d.get('firstName') or '').strip():
+            return err('Укажите имя')
+        bad = check_new_password(password, d.get('passwordConfirm'))
+        if bad:
+            return err(bad)
         if User.objects.filter(email__iexact=email).exists():
             return err('Пользователь с таким email уже существует')
         user = User.objects.create_user(
             username=email, email=email, password=password,
-            first_name=(d.get('firstName') or 'Пользователь').strip(),
-            last_name=(d.get('lastName') or '').strip())
+            first_name=d['firstName'].strip(), last_name=(d.get('lastName') or '').strip())
         get_profile(user)
         send_link_mail(user, 'Подтверждение регистрации в Pureshque', 'confirm',
                        'Чтобы подтвердить email, перейдите по ссылке:')
@@ -104,11 +127,49 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        login = (request.data.get('email') or request.data.get('login') or '').strip()
-        password = request.data.get('password') or ''
-        user = User.objects.filter(Q(email__iexact=login) | Q(username__iexact=login)).first()
-        if not user or not user.check_password(password):
-            return err('Неверный логин или пароль', status.HTTP_401_UNAUTHORIZED)
+        login = request.data.get('email') or request.data.get('login') or ''
+        user = find_user(login)
+        if not user or not user.check_password(request.data.get('password') or ''):
+            return err('Неверный email, телефон или пароль', status.HTTP_401_UNAUTHORIZED)
+        if not user.is_active:
+            return err('Аккаунт заблокирован администратором', status.HTTP_403_FORBIDDEN)
+        return Response(auth_payload(user))
+
+
+class PhoneRequestView(APIView):
+    """Шаг 1 входа по телефону: отправить код в SMS."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        phone = normalize_phone(request.data.get('phone'))
+        if not phone:
+            return err('Введите номер телефона, например +7 999 123-45-67')
+        error, sent, debug = issue_code(phone, 'login')
+        if error:
+            return err(error, status.HTTP_429_TOO_MANY_REQUESTS)
+        return Response({'ok': True, 'phone': phone, 'sent': sent, 'debugCode': debug})
+
+
+class PhoneVerifyView(APIView):
+    """Шаг 2: проверить код. Нет аккаунта с таким номером — он создаётся."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        phone = normalize_phone(request.data.get('phone'))
+        if not phone:
+            return err('Введите номер телефона')
+        bad = check_code(phone, request.data.get('code'), 'login')
+        if bad:
+            return err(bad)
+        user = User.objects.filter(phone=phone).first()
+        if not user:
+            digits = phone.lstrip('+')
+            user = User.objects.create_user(
+                username=f'phone{digits}', email=f'phone{digits}@phone.local',
+                first_name=(request.data.get('firstName') or 'Пользователь').strip(), provider='phone',
+                phone=phone, phone_verified=True)
+            user.set_unusable_password()
+            user.save()
         if not user.is_active:
             return err('Аккаунт заблокирован администратором', status.HTTP_403_FORBIDDEN)
         return Response(auth_payload(user))
@@ -150,8 +211,9 @@ class PasswordResetConfirmView(APIView):
         password = request.data.get('password') or ''
         if not user:
             return err('Ссылка недействительна или устарела')
-        if len(password) < 6:
-            return err('Пароль должен быть не короче 6 символов')
+        bad = check_new_password(password, request.data.get('passwordConfirm', password))
+        if bad:
+            return err(bad)
         user.set_password(password)
         user.save()
         return Response({'ok': True})
@@ -193,69 +255,177 @@ class NormView(APIView):
         return Response(profile_dict(p))
 
 
-# ---------- OAuth (Яндекс / ВК) ----------
+# ---------- Вход через ВК ID и Яндекс ID ----------
 def _oauth_cfg(provider):
     p = provider.upper()
     cid, secret = os.getenv(f'{p}_CLIENT_ID', ''), os.getenv(f'{p}_CLIENT_SECRET', '')
     redirect = os.getenv(f'{p}_REDIRECT_URI', f'{settings.FRONTEND_URL}/auth/{provider}/callback')
-    if not cid or not secret or 'here' in cid or 'here' in secret:
+    if not cid or not secret:
         return None
     return cid, secret, redirect
+
+
+NAMES = {'vk': 'ВКонтакте', 'yandex': 'Яндекс'}
 
 
 class OAuthUrlView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, provider):
-        cfg = _oauth_cfg(provider) if provider in ('yandex', 'vk') else None
+        if provider not in NAMES:
+            return err('Неизвестная соцсеть', 404)
+        cfg = _oauth_cfg(provider)
         if not cfg:
-            return err('Вход через эту соцсеть не настроен (см. .env)', status.HTTP_501_NOT_IMPLEMENTED)
+            return err(f'Вход через {NAMES[provider]} не настроен: укажите {provider.upper()}_CLIENT_ID и '
+                       f'{provider.upper()}_CLIENT_SECRET в файле .env', status.HTTP_501_NOT_IMPLEMENTED)
         cid, _, redirect = cfg
         if provider == 'yandex':
-            url = f'https://oauth.yandex.ru/authorize?response_type=code&client_id={cid}&redirect_uri={redirect}'
-        else:
-            url = f'https://oauth.vk.com/authorize?client_id={cid}&redirect_uri={redirect}&response_type=code&scope=email&v=5.131'
-        return Response({'url': url})
+            return Response({'url': f'https://oauth.yandex.ru/authorize?response_type=code&client_id={cid}'
+                                    f'&redirect_uri={redirect}'})
+        # VK ID требует PKCE: verifier возвращается в браузер и приходит обратно вместе с кодом
+        verifier = secrets.token_urlsafe(48)[:64]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
+        state = secrets.token_urlsafe(16)
+        url = (f'https://id.vk.com/authorize?response_type=code&client_id={cid}&redirect_uri={redirect}'
+               f'&state={state}&code_challenge={challenge}&code_challenge_method=S256&scope=email')
+        return Response({'url': url, 'verifier': verifier, 'state': state})
+
+
+def _yandex_profile(code, cid, secret):
+    t = requests.post('https://oauth.yandex.ru/token', timeout=10, data={
+        'grant_type': 'authorization_code', 'code': code, 'client_id': cid, 'client_secret': secret}).json()
+    info = requests.get('https://login.yandex.ru/info?format=json', timeout=10,
+                        headers={'Authorization': f"OAuth {t['access_token']}"}).json()
+    email = (info.get('default_email') or '').lower() or f"yandex{info['id']}@yandex.local"
+    return email, info.get('first_name'), info.get('last_name')
+
+
+def _vk_profile(data, cid, redirect):
+    t = requests.post('https://id.vk.com/oauth2/auth', timeout=10, data={
+        'grant_type': 'authorization_code', 'code': data['code'], 'code_verifier': data['verifier'],
+        'client_id': cid, 'device_id': data['deviceId'], 'redirect_uri': redirect, 'state': data['state']}).json()
+    u = requests.post('https://id.vk.com/oauth2/user_info', timeout=10, data={
+        'client_id': cid, 'access_token': t['access_token']}).json()['user']
+    email = (u.get('email') or '').lower() or f"vk{u['user_id']}@vk.local"
+    return email, u.get('first_name'), u.get('last_name')
 
 
 class OAuthLoginView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request, provider):
-        cfg = _oauth_cfg(provider) if provider in ('yandex', 'vk') else None
-        code = request.data.get('code')
-        if not cfg or not code:
-            return err('OAuth не настроен или не передан code')
+        cfg = _oauth_cfg(provider) if provider in NAMES else None
+        d = request.data
+        if not cfg or not d.get('code'):
+            return err('Вход через соцсеть не настроен или не передан код авторизации')
         cid, secret, redirect = cfg
         try:
-            if provider == 'yandex':
-                t = requests.post('https://oauth.yandex.ru/token', timeout=10, data={
-                    'grant_type': 'authorization_code', 'code': code, 'client_id': cid, 'client_secret': secret}).json()
-                info = requests.get('https://login.yandex.ru/info?format=json', timeout=10,
-                                    headers={'Authorization': f"OAuth {t['access_token']}"}).json()
-                email = (info.get('default_email') or '').lower()
-                first, last = info.get('first_name') or 'Пользователь', info.get('last_name') or ''
-            else:
-                t = requests.get('https://oauth.vk.com/access_token', timeout=10, params={
-                    'client_id': cid, 'client_secret': secret, 'redirect_uri': redirect, 'code': code}).json()
-                email = (t.get('email') or '').lower()
-                u = requests.get('https://api.vk.com/method/users.get', timeout=10, params={
-                    'user_ids': t['user_id'], 'access_token': t['access_token'], 'v': '5.131'}).json()['response'][0]
-                first, last = u.get('first_name') or 'Пользователь', u.get('last_name') or ''
-                email = email or f"vk{t['user_id']}@vk.local"
+            email, first, last = (_yandex_profile(d['code'], cid, secret) if provider == 'yandex'
+                                  else _vk_profile(d, cid, redirect))
         except Exception:
-            return err('Не удалось войти через соцсеть', status.HTTP_502_BAD_GATEWAY)
-        if not email:
-            return err('Соцсеть не вернула email')
-        user = User.objects.filter(email__iexact=email).first()
-        if not user:
-            user = User.objects.create_user(username=email, email=email, first_name=first, last_name=last,
-                                            provider=provider, email_verified=True)
-            user.set_unusable_password()
-            user.save()
+            return err('Не удалось войти через ' + NAMES[provider], status.HTTP_502_BAD_GATEWAY)
+        user = User.objects.filter(email__iexact=email).first() or create_social_user(email, first, last, provider)
         if not user.is_active:
             return err('Аккаунт заблокирован администратором', status.HTTP_403_FORBIDDEN)
         return Response(auth_payload(user))
+
+
+# ---------- Настройки аккаунта (имя, email, телефон, пароль, аватар) ----------
+class AccountView(APIView):
+    def get(self, request):
+        return Response(user_dict(request.user))
+
+    def put(self, request):
+        u, d = request.user, request.data
+        first, last = (d.get('firstName') or '').strip(), (d.get('lastName') or '').strip()
+        if not first:
+            return err('Имя не может быть пустым')
+        u.first_name, u.last_name = first, last
+        email = (d.get('email') or '').strip().lower()
+        old = u.email
+        if email and email != old.lower():
+            if '@' not in email or '.' not in email.split('@')[-1]:
+                return err('Укажите корректный email')
+            if User.objects.filter(email__iexact=email).exclude(pk=u.pk).exists():
+                return err('Этот email уже используется другим аккаунтом')
+            if u.username.lower() == old.lower():
+                u.username = email
+            u.email, u.email_verified = email, False
+        u.save()
+        if u.email != old:
+            send_link_mail(u, 'Подтверждение нового email в Pureshque', 'confirm',
+                           'Чтобы подтвердить новый email, перейдите по ссылке:')
+        return Response(user_dict(u))
+
+
+class ResendConfirmationView(APIView):
+    def post(self, request):
+        u = request.user
+        if not has_real_email(u.email):
+            return err('Сначала укажите email')
+        send_link_mail(u, 'Подтверждение email в Pureshque', 'confirm', 'Чтобы подтвердить email, перейдите по ссылке:')
+        return Response({'ok': True})
+
+
+class ChangePasswordView(APIView):
+    def post(self, request):
+        u, d = request.user, request.data
+        if u.has_usable_password() and not u.check_password(d.get('oldPassword') or ''):
+            return err('Текущий пароль указан неверно')
+        bad = check_new_password(d.get('newPassword'), d.get('confirmPassword'))
+        if bad:
+            return err(bad)
+        u.set_password(d['newPassword'])
+        u.save()
+        return Response(auth_payload(u))  # новый токен, чтобы пользователь остался в системе
+
+
+class AccountPhoneView(APIView):
+    """POST ?step=request — отправить код на номер; POST ?step=confirm — подтвердить; DELETE — отвязать."""
+    def post(self, request):
+        phone = normalize_phone(request.data.get('phone'))
+        if not phone:
+            return err('Введите номер телефона, например +7 999 123-45-67')
+        if User.objects.filter(phone=phone).exclude(pk=request.user.pk).exists():
+            return err('Этот номер уже привязан к другому аккаунту')
+        if request.query_params.get('step') == 'confirm':
+            bad = check_code(phone, request.data.get('code'), 'confirm')
+            if bad:
+                return err(bad)
+            request.user.phone, request.user.phone_verified = phone, True
+            request.user.save()
+            return Response(user_dict(request.user))
+        error, sent, debug = issue_code(phone, 'confirm', request.user)
+        if error:
+            return err(error, status.HTTP_429_TOO_MANY_REQUESTS)
+        return Response({'ok': True, 'phone': phone, 'sent': sent, 'debugCode': debug})
+
+    def delete(self, request):
+        u = request.user
+        if not (has_real_email(u.email) and u.has_usable_password()):
+            return err('Нельзя отвязать телефон: это ваш единственный способ входа. Сначала добавьте email и пароль')
+        u.phone, u.phone_verified = None, False
+        u.save()
+        return Response(user_dict(u))
+
+
+class AvatarView(APIView):
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request):
+        f = request.FILES.get('image')
+        if not f or not (f.content_type or '').startswith('image/'):
+            return err('Выберите файл изображения')
+        if f.size > 5 * 1024 * 1024:
+            return err('Размер изображения не больше 5 МБ')
+        request.user.avatar = f
+        request.user.save()
+        return Response(user_dict(request.user))
+
+    def delete(self, request):
+        request.user.avatar = None
+        request.user.save()
+        return Response(user_dict(request.user))
 
 
 # ---------- Управление пользователями (админ) ----------

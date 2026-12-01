@@ -43,6 +43,7 @@ export default function App() {
   const [quickAddMealType, setQuickAddMealType] = useState<MealType | null>(null);
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
+  const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
 
   const fail = (e: unknown) => alert(e instanceof Error ? e.message : 'Что-то пошло не так');
 
@@ -84,7 +85,14 @@ export default function App() {
         }
         if (params.get('reset')) setResetToken(params.get('reset'));
         if (oauth && params.get('code')) {
-          await finishAuth(await api.oauthLogin(oauth[1], params.get('code')!));
+          const pkce = JSON.parse(sessionStorage.getItem('pureshque_pkce') || '{}');
+          sessionStorage.removeItem('pureshque_pkce');
+          await finishAuth(await api.oauthLogin(oauth[1], {
+            code: params.get('code')!,
+            deviceId: params.get('device_id') || undefined,
+            state: params.get('state') || pkce.state,
+            verifier: pkce.verifier,
+          }));
         } else if (getToken()) {
           const me = await api.me();
           await startSession(me.user, me.profile);
@@ -110,7 +118,7 @@ export default function App() {
     }
   };
 
-  const handleRegister = async (data: { email: string; password: string; firstName: string; lastName: string }): Promise<string | null> => {
+  const handleRegister = async (data: { email: string; password: string; passwordConfirm: string; firstName: string; lastName: string }): Promise<string | null> => {
     try {
       await finishAuth(await api.register(data));
       return null;
@@ -130,10 +138,11 @@ export default function App() {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.resetPassword(resetToken!, newPassword);
+      await api.resetPassword(resetToken!, newPassword, newPasswordConfirm);
       alert('Пароль изменён. Теперь войдите с новым паролем.');
       setResetToken(null);
       setNewPassword('');
+      setNewPasswordConfirm('');
       setAuthModalOpen(true);
     } catch (err) { fail(err); }
   };
@@ -389,6 +398,7 @@ export default function App() {
                 currentUser={currentUser}
                 profile={currentProfile}
                 onUpdateProfile={handleUpdateProfile}
+                onUserChange={setCurrentUser}
               />
             )}
 
@@ -410,26 +420,34 @@ export default function App() {
         )}
       </main>
 
-      <Footer onNavigate={(tab) => setActiveTab(tab)} />
+      <Footer onNavigate={(tab) => setActiveTab(tab)} showNav={!!currentUser} />
 
       <AuthModal
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         onLogin={handleLogin}
         onRegister={handleRegister}
+        onAuthenticated={finishAuth}
       />
 
       {resetToken && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <form onSubmit={handleResetPassword} className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-3">
             <h3 className="text-lg font-bold">Новый пароль</h3>
+            <p className="text-xs text-[#718096]">Введите пароль (не короче 6 символов) и повторите его.</p>
             <input
               type="password"
               required
               minLength={6}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Не короче 6 символов"
+              className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
+            />
+            <input
+              type="password"
+              required
+              value={newPasswordConfirm}
+              onChange={(e) => setNewPasswordConfirm(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-sm"
             />
             <div className="flex gap-2">

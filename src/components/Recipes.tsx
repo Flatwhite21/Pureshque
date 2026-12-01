@@ -47,6 +47,7 @@ export const Recipes: React.FC<RecipesProps> = ({
   const [description, setDescription] = useState('');
   const [servings, setServings] = useState<number>(1);
   const [cookTime, setCookTime] = useState<number>(20);
+  const [stepsText, setStepsText] = useState('');
   const [isPublic, setIsPublic] = useState(true);
 
   // Ingredients in builder
@@ -107,6 +108,7 @@ export const Recipes: React.FC<RecipesProps> = ({
       ingredients,
       isPublic,
       cookTimeMinutes: Number(cookTime),
+      instructions: stepsText.split('\n').map((x) => x.trim()).filter(Boolean),
       image: '/images/food_healthy_ingredients_1792075778151.jpg',
     };
     if (editingId) onUpdateRecipe(editingId, payload);
@@ -154,6 +156,7 @@ export const Recipes: React.FC<RecipesProps> = ({
             <button
               onClick={() => {
                 setEditingId(null);
+                setStepsText('');
                 setTitle('');
                 setDescription('');
                 setServings(1);
@@ -414,6 +417,18 @@ export const Recipes: React.FC<RecipesProps> = ({
               </div>
             </div>
 
+            {/* Steps */}
+            {selectedRecipe.instructions && selectedRecipe.instructions.length > 0 && (
+              <div className="mt-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#718096] mb-2">Способ приготовления:</h4>
+                <ol className="list-decimal pl-5 space-y-1.5 text-xs text-[#2D3748] leading-relaxed">
+                  {selectedRecipe.instructions.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
             {/* Modal Actions */}
             <div className="mt-6 flex gap-2">
               {currentUser && (selectedRecipe.authorId === currentUser.id || currentUser.role === 'admin') && (
@@ -446,6 +461,7 @@ export const Recipes: React.FC<RecipesProps> = ({
                     setDescription(selectedRecipe.description);
                     setServings(selectedRecipe.servings);
                     setCookTime(selectedRecipe.cookTimeMinutes || 20);
+                    setStepsText((selectedRecipe.instructions || []).join('\n'));
                     setIsPublic(selectedRecipe.isPublic);
                     setIngredients(selectedRecipe.ingredients);
                     setSelectedRecipe(null);
@@ -548,6 +564,18 @@ export const Recipes: React.FC<RecipesProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#4A5568] mb-1">
+                  Способ приготовления (каждый шаг с новой строки)
+                </label>
+                <textarea
+                  rows={4}
+                  value={stepsText}
+                  onChange={(e) => setStepsText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
+                />
               </div>
 
               {/* Add Ingredient Section */}

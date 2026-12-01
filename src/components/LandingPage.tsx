@@ -121,13 +121,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 Снижение веса: {Math.round(baseTDEE * 0.8)} ккал &bull; Набор массы: {Math.round(baseTDEE * 1.15)} ккал
               </div>
             </div>
-
-            <button
-              onClick={onOpenAuth}
-              className="px-5 py-2.5 rounded-xl bg-[#4CAF50] hover:bg-[#43A047] text-white font-bold text-xs shadow-xs whitespace-nowrap"
-            >
-              Вести дневник
-            </button>
           </div>
         </div>
       </section>
@@ -202,17 +195,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </p>
           </div>
         </div>
-      </section>
-
-      {/* Bottom CTA */}
-      <section className="text-center space-y-4 max-w-xl mx-auto px-4">
-        <h3 className="text-2xl font-bold text-[#1A202C]">Готовы начать?</h3>
-        <button
-          onClick={onOpenAuth}
-          className="px-6 py-3 rounded-xl bg-[#4CAF50] text-white font-bold text-sm shadow-md hover:bg-[#43A047]"
-        >
-          Создать аккаунт
-        </button>
       </section>
     </div>
   );

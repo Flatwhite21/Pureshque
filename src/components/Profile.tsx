@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Sparkles,
 } from 'lucide-react';
+import { AccountSettings } from './AccountSettings';
 import { ActivityLevel, Gender, Goal, Profile, User } from '../types';
 import {
   ACTIVITY_LABELS,
@@ -15,12 +16,14 @@ interface ProfileProps {
   currentUser: User;
   profile: Profile;
   onUpdateProfile: (updated: Profile) => void;
+  onUserChange: (user: User) => void;
 }
 
 export const ProfileView: React.FC<ProfileProps> = ({
   currentUser,
   profile,
   onUpdateProfile,
+  onUserChange,
 }) => {
   const [gender, setGender] = useState<Gender>(profile.gender || 'female');
   const [age, setAge] = useState<number>(profile.age || 26);
@@ -69,7 +72,7 @@ export const ProfileView: React.FC<ProfileProps> = ({
             />
           ) : (
             <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center font-bold text-2xl">
-              {currentUser.firstName[0]}
+              {(currentUser.firstName || '?')[0]}
             </div>
           )}
           <div>
@@ -81,13 +84,15 @@ export const ProfileView: React.FC<ProfileProps> = ({
                 {currentUser.role === 'admin' ? 'Администратор' : 'Пользователь'}
               </span>
             </div>
-            <p className="text-xs text-[#718096] mt-0.5">{currentUser.email}</p>
+            <p className="text-xs text-[#718096] mt-0.5">{currentUser.email || currentUser.phone}</p>
             <p className="text-[11px] text-[#A0AEC0] mt-1">
               Регистрация: {new Date(currentUser.dateJoined).toLocaleDateString('ru-RU')}
             </p>
           </div>
         </div>
       </div>
+
+      <AccountSettings key={currentUser.id} user={currentUser} onUserChange={onUserChange} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Form: Parameters & Goals */}
